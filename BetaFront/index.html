@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RailWay Monitoring System</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Railway Monitoring System</h1>
+        <p>Real-time Railway Monitoring Dashboard</p>
+    </header>
+    <main>
+        <section id="overview">
+            <h2>System Overview</h2>
+            <div class="cards">
+                <div class="card">
+                    <h3>Railway Status</h3>
+                    <p id="railway-status">Normal</p>
+                </div>
+                <div class="card">
+                    <h3>ESP32 Status</h3>
+                    <p id="esp-status">Disconnected</p>
+                </div>
+                <div class="card">
+                    <h3>Wi-Fi Status</h3>
+                    <p id ="wifi-status">Disconnected</p>
+                </div>
+                <div class="card">
+                    <h3>Last Update</h3>
+                    <p id="last-update">Never</p>
+                </div>
+            </div>
+        </section>
+        <sectoin id="railway">
+            <h2>Railway Information</h2>
+            <div class="cards">
+                <div class="card">
+                    <h3>Train Speed</h3>
+                    <p id="train-speed">-- km/h</p>
+                </div>
+                <div class="card">
+                    <h3>Obstacle Distance</h3>
+                    <p id="distance">-- cm</p>
+                </div>
+                <div class="card">
+                    <h3>Traffic Signal</h3>
+                    <p id="signal">Unknown</p>
+                </div>
+                <div class="card">
+                    <h3>Gate Status</h3>
+                    <p id="gate">Unknown</p>
+                </div>
+            </div>
+        </sectoin>
+        <section id="hardware">
+            <h2>Hardware Health</h2>
+            <div class="cards">
+                <div class="card">
+                    <h3>Ultrasonic</h3>
+                    <p id="ultrasonic-status">Unknown</p>
+                </div>
+                <div class="card">
+                    <h3>IR Sensor</h3>
+                    <p id="ir-status">Unknown</p>
+                </div>
+                <div class="card">
+                    <h3>Servo Motor</h3>
+                    <p id="servo-status">Unknown</p>
+                </div>
+            </div>
+        </section>
+        <sectin id="alerts">
+            <h2>System Alerts</h2>
+            <div id="alert-container">
+                <p>No alerts currently.</p>
+            </div>
+        </sectin>
+    </main>
+    <footer>
+        <p>Railway Monitoring System | IoT Project</p>
+    </footer>
+    <script src="script.js"></script>
+</body>
+</html>

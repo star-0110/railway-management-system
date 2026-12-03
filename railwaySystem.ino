@@ -4,8 +4,10 @@
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
-Servo myservo;
+Servo myservo1;
+Servo myservo2;
 int servo1 = 12;
+int servo2 = 13;
 
 int trig = 5;
 int echo = 18;
@@ -16,7 +18,7 @@ int IR1 = 4;
 int IR2 = 23;
 int ir1, ir2;
 int buz = 33;
-int ledR = 32, ledG = 14;
+int ledR = 32, ledG = 2;
 
 int c = 0;
 int t = 0;
@@ -58,8 +60,10 @@ void setup() {
   ESP32PWM::allocateTimer(2);
   ESP32PWM::allocateTimer(3);
 
-  myservo.setPeriodHertz(50);
-  myservo.attach(servo1, 1000, 2000);
+  myservo1.setPeriodHertz(50);
+  myservo2.setPeriodHertz(50);
+  myservo1.attach(servo1, 1000, 2000);
+  myservo2.attach(servo2, 1000, 2000);
 
   pinMode(IR1, INPUT);
   pinMode(IR2, INPUT);
@@ -110,8 +114,9 @@ void loop() {
 
   // 1st IR triggers once (c == 0) -> close gate, show message, start non-blocking buzzer
   if (ir1 == 0 && ir2 == 1 && c == 0 && t == 1) {
-   t=0;
-    myservo.write(0);
+    t = 0;
+    myservo1.write(0);
+    myservo2.write(0);
     printStatus("Train arrived", 1);
 
     digitalWrite(ledR, HIGH);
@@ -129,7 +134,8 @@ void loop() {
     buzActive = false;
     buzOff();
 
-    myservo.write(180);
+    myservo1.write(180);
+    myservo2.write(180);
     printStatus("byeeeeee...!", 3);
 
     digitalWrite(ledG, HIGH);
@@ -138,6 +144,10 @@ void loop() {
     c = 0;
     t = 0;
   }
+
+
+
+
 
   // Toggle 720 Hz ON (350 ms) and OFF (100 ms) without delay()
   if (buzActive) {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RAILWAY — Miniature Railway Monitoring System</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2335d6d0' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
     <!-- Subtle ambient wave mesh matching reference -->
@@ -23,7 +23,7 @@
     <!-- Top Header Bar -->
     <header class="topbar">
         <div class="topbar-left">
-            <button type="button" class="icon-btn" aria-label="Navigation menu" title="Navigation">
+            <button type="button" id="menu-toggle-btn" class="icon-btn" aria-label="Navigation menu" aria-expanded="false" aria-controls="side-drawer" title="System Menu &amp; GPIO Reference">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                     <line x1="3" y1="6" x2="21" y2="6"></line>
                     <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -48,7 +48,7 @@
             <span class="status-badge topbar-mqtt-badge" title="MQTT WebSocket transport planned for Phase 2">
                 <span>MQTT: Not Connected</span>
             </span>
-            <button type="button" class="avatar-btn" aria-label="Operator profile" title="Read-Only Operator View">
+            <button type="button" id="profile-toggle-btn" class="avatar-btn" aria-label="Operator session info" aria-expanded="false" aria-controls="operator-popover" title="Operator Session &amp; Transport Info">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="8" r="4"></circle>
                     <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
@@ -56,6 +56,70 @@
             </button>
         </div>
     </header>
+
+    <!-- Slide-Over Navigation & Hardware Reference Drawer -->
+    <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+    <aside id="side-drawer" class="side-drawer" aria-label="System Navigation and Hardware Reference" aria-hidden="true">
+        <div class="drawer-head">
+            <span class="brand-wordmark" style="font-size:14px;">RAILWAY SYSTEM</span>
+            <button type="button" id="drawer-close-btn" class="icon-btn" aria-label="Close navigation menu">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <div>
+            <div class="drawer-section-title">Views</div>
+            <div class="drawer-nav-list">
+                <button type="button" class="drawer-nav-btn is-active" data-drawer-page="overview"><span>Factory Overview</span><span>1</span></button>
+                <button type="button" class="drawer-nav-btn" data-drawer-page="control-center"><span>Railway Control Center</span><span>2</span></button>
+                <button type="button" class="drawer-nav-btn" data-drawer-page="data-explorer"><span>Data Explorer</span><span>3</span></button>
+                <button type="button" class="drawer-nav-btn" data-drawer-page="logs"><span>Logs &amp; Diagnostics</span><span>4</span></button>
+            </div>
+        </div>
+
+        <div>
+            <div class="drawer-section-title">ESP32 GPIO Pinout (Read-Only)</div>
+            <table class="gpio-table">
+                <tbody>
+                    <tr><td>Servo Gate</td><td>GPIO 12</td></tr>
+                    <tr><td>Ultrasonic TRIG / ECHO</td><td>GPIO 5 / 18</td></tr>
+                    <tr><td>IR Sensor 1</td><td>GPIO 4</td></tr>
+                    <tr><td>IR Sensor 2</td><td>GPIO 23</td></tr>
+                    <tr><td>Warning Buzzer (720 Hz)</td><td>GPIO 33</td></tr>
+                    <tr><td>Red / Green LED</td><td>GPIO 32 / 14</td></tr>
+                    <tr><td>I2C LCD (16x2)</td><td>0x27</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div>
+            <div class="drawer-section-title">Firmware Thresholds</div>
+            <div class="kv-list" style="grid-template-columns:130px 1fr;">
+                <div class="kv-key">Arrival Arming</div><div class="kv-val">&lt; 25 cm</div>
+                <div class="kv-key">echo pulseIn</div><div class="kv-val">25,000 us</div>
+                <div class="kv-key">LCD / Loop</div><div class="kv-val">150 ms</div>
+                <div class="kv-key">Track Size</div><div class="kv-val">Unconfirmed</div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Operator Session Popover -->
+    <div id="operator-popover" class="operator-popover" role="dialog" aria-label="Session details">
+        <div class="drawer-head" style="padding-bottom:8px;">
+            <span style="font-weight:600;">Operator Session</span>
+            <button type="button" id="popover-close-btn" class="mini-btn" aria-label="Close session info">Close</button>
+        </div>
+        <div class="kv-list" style="grid-template-columns:110px 1fr;">
+            <div class="kv-key">Access</div><div class="kv-val c-normal">Read-Only</div>
+            <div class="kv-key">Mode</div><div class="kv-val c-warning">DEMO DATA</div>
+            <div class="kv-key">MQTT Broker</div><div class="kv-val">ws://localhost:9001</div>
+            <div class="kv-key">Broker State</div><div class="kv-val">Not connected</div>
+            <div class="kv-key">Persistence</div><div class="kv-val">Session fixtures</div>
+        </div>
+    </div>
 
     <main class="app-shell">
         <!-- Row 1: Navigation Pills + Time / Scenario Controls -->
@@ -99,13 +163,13 @@
                 <select id="scenario-select" class="control-select" aria-label="Demo scenario fixture" title="Select Demo Scenario"></select>
 
                 <div class="control-group">
-                    <button type="button" aria-label="Previous window" title="Previous window">&laquo;</button>
+                    <button type="button" id="prev-window-btn" aria-label="Previous time window" title="Step backward in time">&laquo;</button>
                     <select id="time-range-select" aria-label="Time range">
                         <option value="5m">Last 5 min</option>
                         <option value="1h" selected>Last 1 hour</option>
                         <option value="24h">Last 24 hours</option>
                     </select>
-                    <button type="button" aria-label="Next window" title="Next window">&raquo;</button>
+                    <button type="button" id="next-window-btn" aria-label="Next time window" title="Step forward toward latest" disabled>&raquo;</button>
                 </div>
 
                 <div class="control-group">
@@ -138,11 +202,15 @@
                 </div>
                 <div class="context-chip">
                     <span class="context-chip-key">Firmware</span>
-                    <span class="context-chip-val">railwaySystem.ino</span>
+                    <button type="button" id="chip-firmware-btn" class="context-chip-btn" title="Open GPIO Pinout Reference">
+                        <span class="context-chip-val">railwaySystem.ino</span>
+                    </button>
                 </div>
                 <div class="context-chip">
                     <span class="context-chip-key">Mode</span>
-                    <span class="context-chip-val" style="color:var(--status-warning)">DEMO DATA (Read-Only)</span>
+                    <button type="button" id="chip-cycle-scenario-btn" class="context-chip-btn" title="Cycle demo scenario fixture">
+                        <span class="context-chip-val" style="color:var(--status-warning)">DEMO DATA (Cycle)</span>
+                    </button>
                 </div>
             </div>
             <div id="last-sync-text" class="last-sync-text tabular">Last fixture sync: --</div>
@@ -224,13 +292,17 @@
             </div>
 
             <!-- Collapsible Section 1: Hardware & Sensor Status (6-column strip) -->
-            <div class="section-block">
-                <button type="button" class="section-toggle">
-                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="12" cy="12" r="3"></circle></svg>
-                    <span>Hardware &amp; Sensor Status</span>
+            <div class="section-block" data-section-id="hardware">
+                <button type="button" class="section-toggle" aria-expanded="true">
+                    <span class="section-toggle-left">
+                        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="12" cy="12" r="3"></circle></svg>
+                        <span>Hardware &amp; Sensor Status</span>
+                    </span>
+                    <span id="summary-hardware" class="section-summary">NORMAL</span>
                 </button>
                 <div class="section-body">
+                    <div class="section-body-inner">
                     <div class="status-strip">
                         <div class="panel status-card">
                             <div class="tile-head">
@@ -239,7 +311,7 @@
                             <div id="hw-state-word" class="status-word c-normal">NORMAL</div>
                         </div>
 
-                        <div class="panel status-card">
+                        <button type="button" class="panel status-card status-card-btn" data-inspect-comp="ultrasonic" title="Inspect Ultrasonic Sensor on track schematic">
                             <div class="tile-head">
                                 <div class="tile-head-left"><span>Ultrasonic (GPIO 5/18)</span></div>
                             </div>
@@ -247,9 +319,9 @@
                                 <svg id="gauge-ultrasonic" class="gauge-svg" viewBox="0 0 120 74"></svg>
                                 <div id="gauge-ultrasonic-val" class="gauge-reading tabular">74.2 cm</div>
                             </div>
-                        </div>
+                        </button>
 
-                        <div class="panel status-card">
+                        <button type="button" class="panel status-card status-card-btn" data-inspect-comp="gate" title="Inspect Crossing Gate on track schematic">
                             <div class="tile-head">
                                 <div class="tile-head-left"><span>Gate Cmd (GPIO 12)</span></div>
                             </div>
@@ -257,9 +329,9 @@
                                 <svg id="gauge-gate" class="gauge-svg" viewBox="0 0 120 74"></svg>
                                 <div id="gauge-gate-val" class="gauge-reading tabular">180&deg;</div>
                             </div>
-                        </div>
+                        </button>
 
-                        <div class="panel status-card">
+                        <button type="button" class="panel status-card status-card-btn" data-inspect-comp="ir1" title="Inspect IR Sensors on track schematic">
                             <div class="tile-head">
                                 <div class="tile-head-left"><span>IR1 / IR2 (GPIO 4/23)</span></div>
                             </div>
@@ -267,9 +339,9 @@
                                 <div id="hw-ir-readout" class="readout-main tabular c-normal">CLR / CLR</div>
                                 <div id="hw-ir-sub" class="readout-sub tabular">RAW: HIGH / HIGH</div>
                             </div>
-                        </div>
+                        </button>
 
-                        <div class="panel status-card">
+                        <button type="button" class="panel status-card status-card-btn" data-inspect-comp="signal" title="Inspect Signal LEDs & Buzzer on track schematic">
                             <div class="tile-head">
                                 <div class="tile-head-left"><span>Signal &amp; Buzzer</span></div>
                             </div>
@@ -277,9 +349,9 @@
                                 <div id="hw-signal-readout" class="readout-main tabular c-normal">GREEN</div>
                                 <div id="hw-buzzer-sub" class="readout-sub">Buzzer: Inactive</div>
                             </div>
-                        </div>
+                        </button>
 
-                        <div class="panel status-card">
+                        <button type="button" class="panel status-card status-card-btn" data-inspect-comp="motor" title="Inspect Motor status on track schematic">
                             <div class="tile-head">
                                 <div class="tile-head-left"><span>Speed &amp; Motor</span></div>
                             </div>
@@ -287,19 +359,24 @@
                                 <div id="hw-speed-readout" class="readout-main c-muted">Not measured</div>
                                 <div id="hw-motor-sub" class="readout-sub">Motor: Not instrumented</div>
                             </div>
-                        </div>
+                        </button>
+                    </div>
                     </div>
                 </div>
             </div>
 
             <!-- Collapsible Section 2: Sensor Data (2-column charts) -->
-            <div class="section-block">
-                <button type="button" class="section-toggle">
-                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-                    <span>Sensor Data</span>
+            <div class="section-block" data-section-id="sensor-data">
+                <button type="button" class="section-toggle" aria-expanded="true">
+                    <span class="section-toggle-left">
+                        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                        <span>Sensor Data</span>
+                    </span>
+                    <span id="summary-sensor-data" class="section-summary">2 channels</span>
                 </button>
                 <div class="section-body">
+                    <div class="section-body-inner">
                     <div class="charts-grid-2">
                         <div class="panel chart-panel">
                             <div class="tile-head">
@@ -310,6 +387,7 @@
                             </div>
                             <div class="chart-canvas-wrap">
                                 <svg id="chart-timeline" class="chart-svg" viewBox="0 0 560 200" preserveAspectRatio="none"></svg>
+                                <div id="tooltip-timeline" class="chart-tooltip"></div>
                             </div>
                             <table class="chart-legend-table">
                                 <thead>
@@ -328,6 +406,7 @@
                             </div>
                             <div class="chart-canvas-wrap">
                                 <svg id="chart-distance" class="chart-svg" viewBox="0 0 560 200" preserveAspectRatio="none"></svg>
+                                <div id="tooltip-distance" class="chart-tooltip"></div>
                             </div>
                             <table class="chart-legend-table">
                                 <thead>
@@ -337,35 +416,32 @@
                             </table>
                         </div>
                     </div>
+                    </div>
                 </div>
             </div>
 
             <!-- Collapsible Section 3: Recent Events -->
-            <div class="section-block">
-                <button type="button" class="section-toggle">
-                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#33c481" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                    <span>Recent Events</span>
+            <div class="section-block" data-section-id="recent-events">
+                <button type="button" class="section-toggle" aria-expanded="true">
+                    <span class="section-toggle-left">
+                        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#33c481" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                        <span>Recent Events</span>
+                    </span>
+                    <span id="summary-recent-events" class="section-summary">0 events</span>
                 </button>
                 <div class="section-body">
+                    <div class="section-body-inner">
                     <div class="panel">
-                        <div class="data-table-wrap">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Timestamp</th>
-                                        <th>Severity</th>
-                                        <th>Component</th>
-                                        <th>Message</th>
-                                        <th>Value</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="overview-events-body"></tbody>
-                            </table>
+                        <div class="log-header-bar">
+                            <span class="log-title">Log</span>
+                            <div class="log-actions">
+                                <button type="button" id="copy-overview-log-btn" class="copy-log-btn">Copy log</button>
+                                <a href="#logs" data-goto-page="logs" style="color:var(--accent-cyan);font-size:12px;text-decoration:none;">Open full log &rarr;</a>
+                            </div>
                         </div>
-                        <div style="margin-top:8px;text-align:right;">
-                            <a href="#logs" data-goto-page="logs" style="color:var(--accent-cyan);font-size:12px;text-decoration:none;">Open Logs &amp; Diagnostics &rarr;</a>
-                        </div>
+                        <div id="overview-events-body" class="log-terminal" role="log" aria-live="polite"></div>
+                    </div>
                     </div>
                 </div>
             </div>
@@ -381,7 +457,13 @@
                         <div class="tile-head-left">
                             <span style="font-weight:600;font-size:13px;">Circular Miniature Track Schematic</span>
                         </div>
-                        <span id="rcc-pos-badge" class="status-badge">Position unknown</span>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <button type="button" id="rcc-toggle-zones-btn" class="mini-btn is-active" aria-pressed="true">Zones</button>
+                            <button type="button" id="rcc-zoom-out-btn" class="mini-btn" aria-label="Zoom out schematic">-</button>
+                            <button type="button" id="rcc-zoom-reset-btn" class="mini-btn" aria-label="Reset schematic zoom">100%</button>
+                            <button type="button" id="rcc-zoom-in-btn" class="mini-btn" aria-label="Zoom in schematic">+</button>
+                            <span id="rcc-pos-badge" class="status-badge">Position unknown</span>
+                        </div>
                     </div>
 
                     <div class="schematic-stage">
@@ -480,9 +562,10 @@
             </div>
 
             <div class="panel">
-                <div class="filter-bar">
-                    <span style="font-weight:600;">Diagnostic Event Console</span>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div class="log-header-bar">
+                    <span class="log-title">Log</span>
+                    <div class="log-actions">
+                        <input type="search" id="log-search-input" class="log-search-input" placeholder="Filter messages..." aria-label="Search log messages">
                         <select id="log-severity-filter" class="control-select" aria-label="Filter by severity">
                             <option value="ALL">All Severities</option>
                             <option value="INFO">INFO</option>
@@ -500,32 +583,20 @@
                             <option value="BUZZER">BUZZER</option>
                             <option value="TELEMETRY">TELEMETRY</option>
                         </select>
+                        <button type="button" id="log-reset-btn" class="mini-btn" style="display:none;">Reset</button>
+                        <button type="button" id="copy-full-log-btn" class="copy-log-btn">Copy log</button>
                     </div>
                 </div>
 
-                <div class="data-table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Timestamp</th>
-                                <th>Severity</th>
-                                <th>Component</th>
-                                <th>Event / Description</th>
-                                <th>Value</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody id="logs-table-body"></tbody>
-                    </table>
-                </div>
+                <div id="logs-table-body" class="log-terminal" role="log" aria-live="polite"></div>
             </div>
         </section>
     </main>
 
-    <script src="config.js"></script>
-    <script src="js/demo-fixtures.js"></script>
-    <script src="js/charts.js"></script>
-    <script src="js/railway-map.js"></script>
-    <script src="js/app.js"></script>
+    <script src="config.js?v=5"></script>
+    <script src="js/demo-fixtures.js?v=5"></script>
+    <script src="js/charts.js?v=5"></script>
+    <script src="js/railway-map.js?v=5"></script>
+    <script src="js/app.js?v=5"></script>
 </body>
 </html>

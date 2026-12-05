@@ -8,6 +8,8 @@
 
 
 <img width="1042" height="704" alt="image" src="https://github.com/user-attachments/assets/2c939a06-6038-42cf-8438-4e1627a2fc00" />
- ### this was my fav part lowk 
+
+ ## this was my fav part lowk 
+ 
  still thinking about making it look like a terminal look design havent been practicing my ascii but i think i can make it look neat
  also color if you want it to change plz just tell me

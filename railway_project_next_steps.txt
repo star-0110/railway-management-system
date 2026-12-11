@@ -1,0 +1,140 @@
+RAILWAY MONITORING SYSTEM Next Steps and Handover Notes
+================================
+
+Current Project Status
+
+The ESP32-to-MQTT communication has been tested successfully before the
+hardware became unavailable.
+
+Confirmed working: - The ESP32 connected to Wi-Fi. - The ESP32
+established a TLS connection to the EMQX Cloud broker. - The ESP32
+connected to the MQTT broker. - The ESP32 published JSON messages to the
+railway/sensors topic. - The Python MQTT subscriber received messages
+published by the ESP32. - A Python publisher test also successfully
+published messages to the broker.
+
+Important: The ESP32 board is currently unavailable, so hardware testing
+cannot continue for now. Do not assume that the complete integrated
+firmware has passed hardware testing.
+
+MQTT Broker Configuration
+
+Broker: EMQX Cloud Host: m181d032.aka.eu-central-1.emqxsl.com TLS port:
+8883 Username: elskart7
+
+The broker password must be obtained securely from the project owner. Do
+not write passwords or other secrets into this file or commit them to
+Git.
+
+The CA certificate was downloaded from EMQX Cloud as a .crt file. It
+contains a PEM certificate (-----BEGIN CERTIFICATE-----) and can be used
+with the ESP32 TLS client’s setCACert() function.
+
+MQTT Topic Design
+
+The agreed design uses three MQTT topics:
+
+1.  railway/sensors
+
+    -   Publish sensor readings periodically (planned interval: 1
+        second).
+    -   Include the system ID, ultrasonic distance, and the three IR
+        sensor values.
+
+    Example: { “system_id”: “miniature-loop-01”,
+    “ultrasonic_distance_cm”: 18, “ir1”: 0, “ir2”: 1, “ir3”: 1 }
+
+2.  railway/events
+
+    -   Publish an event immediately when an important event occurs.
+    -   Planned event names:
+        -   TRAIN_DETECTED
+        -   TRAIN_ARRIVED
+        -   TRAIN_LEFT
+
+    Example: { “system_id”: “miniature-loop-01”, “event”:
+    “TRAIN_ARRIVED” }
+
+3.  railway/status
+
+    -   Publish the current system state whenever it changes.
+    -   Include gate, signal, and buzzer states.
+
+    Example: { “system_id”: “miniature-loop-01”, “gate”: “CLOSED”,
+    “signal”: “RED”, “buzzer”: true }
+
+Remaining Work
+
+PHASE 1 — Review the Integrated ESP32 Firmware 1. Open the latest merged
+Arduino sketch. 2. Check that the original sensor, servo, LED, buzzer,
+and LCD logic is preserved. 3. Check that Wi-Fi and MQTT connection
+attempts do not prevent the hardware logic from running continuously. 4.
+Review MQTT reconnection behavior. 5. Make sure the latest
+gate/signal/buzzer status is published again after MQTT reconnects. A
+state change that happens while disconnected must not leave the backend
+with an outdated status. 6. Check that sensor messages are sent at the
+planned interval. 7. Check that event messages are sent only when the
+corresponding event occurs. 8. Keep MQTT credentials private and do not
+commit them to source control.
+
+PHASE 2 — Test the ESP32 Firmware When the Board Is Available 1. Select
+the correct ESP32 board and serial port in Arduino IDE. 2. Upload the
+integrated firmware. 3. Open Serial Monitor using the baud rate
+configured in the sketch (the original firmware uses 9600). 4. Confirm
+Wi-Fi connection. 5. Confirm TLS and MQTT broker connection. 6. Use an
+MQTT client or the Python subscriber to monitor all three topics. 7.
+Confirm periodic messages on railway/sensors. 8. Trigger the train
+detection, arrival, and departure sequence. 9. Confirm the expected
+events on railway/events. 10. Confirm the expected gate, signal, and
+buzzer states on railway/status. 11. Test what happens if Wi-Fi or the
+broker connection is interrupted and restored. 12. Confirm that the
+hardware logic continues working during network problems.
+
+PHASE 3 — Implement the Python Backend (Can Start Without the ESP32) 1.
+Work in the existing backend directory:
+/home/elskart7/railway-management-system/BackEnd 2. Activate the
+existing Python virtual environment: .venv 3. Use the already installed
+paho-mqtt package. 4. Configure the Python MQTT client to connect to the
+same EMQX Cloud broker using TLS and the CA certificate. 5. Subscribe to
+all three topics: - railway/sensors - railway/events - railway/status 6.
+Handle incoming messages and identify which topic each message came
+from. 7. Parse each message as JSON. 8. Validate the message structure
+and handle malformed JSON safely. 9. Append received records to a plain
+TXT log file. 10. Include a timestamp and topic name in each log entry.
+11. Handle connection loss and reconnection without crashing. 12. Keep
+the backend running and print useful connection and message information
+in the terminal.
+
+Backend storage decision: Use a TXT file for logs. Do not introduce a
+database in this phase.
+
+PHASE 4 — Test the Python Backend Without the ESP32 1. Start the Python
+subscriber/backend. 2. Use the existing Python MQTT publisher test
+script to publish sample JSON. 3. Publish test messages to each of the
+three topics. 4. Confirm that the backend receives and identifies each
+topic correctly. 5. Confirm that valid messages are appended to the TXT
+log. 6. Send malformed JSON and confirm that the backend handles it
+safely. 7. Stop and restart the network or broker connection if
+practical, then check reconnection behavior.
+
+PHASE 5 — Dashboard and Full Integration 1. Build the dashboard after
+the backend message handling and log format are stable. 2. Decide which
+sensor readings, events, and current states the dashboard should show.
+3. Connect the dashboard to the backend using the communication method
+selected for the project. 4. When the ESP32 is available again, test the
+complete path: ESP32 -> MQTT broker -> Python backend -> TXT logs ->
+Dashboard. 5. Verify that the dashboard reflects sensor updates, train
+events, and system status.
+
+Important Handover Notes
+
+-   The current backend approach is Python + Paho MQTT.
+-   The MQTT broker is EMQX Cloud and uses TLS on port 8883.
+-   Logs are stored in a TXT file; no database is planned for this
+    phase.
+-   The ESP32 hardware is unavailable temporarily. Continue with backend
+    development using test messages rather than waiting for the board.
+-   Do not claim that the integrated firmware has been fully tested
+    until it has been uploaded to and tested on the actual ESP32.
+-   Keep credentials and private certificate/key material out of public
+    repositories.

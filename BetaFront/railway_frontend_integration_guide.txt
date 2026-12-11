@@ -1,0 +1,293 @@
+RAILWAY MONITORING SYSTEM
+FRONTEND INTEGRATION GUIDE
+==========================
+
+PURPOSE
+-------
+This guide explains how to connect the existing BetaFront dashboard to the
+Python backend and what to check when replacing demo data with live data.
+
+The backend has already been tested with MQTT test messages and a separate
+WebSocket test client. The actual dashboard integration and physical ESP32
+end-to-end test are still pending.
+
+1. SYSTEM DATA FLOW
+-------------------
+ESP32
+  -> MQTT
+EMQX Cloud
+  -> MQTT subscription
+Python Backend
+  -> WebSocket
+BetaFront dashboard
+
+The frontend should connect to the Python backend using WebSocket.
+It should NOT connect directly to EMQX or MQTT.
+
+2. WEBSOCKET CONNECTION
+-----------------------
+WebSocket port: 8765
+Connection URL:
+
+    ws://BACKEND_IP:8765
+
+Replace BACKEND_IP with the IP address of the computer running the backend.
+
+Examples:
+- Frontend and backend on the same computer:
+      ws://localhost:8765
+
+- Frontend on another computer on the same local network:
+      ws://<backend-computer-lan-ip>:8765
+
+Important:
+- The backend listens on 0.0.0.0:8765.
+- For another device to connect, both devices must be able to reach each
+  other over the network and the backend computer's firewall must allow
+  incoming connections on port 8765.
+- localhost only works when the browser and backend are on the same computer.
+- The current endpoint uses ws:// for local development/testing, not wss://.
+- If the frontend is served over HTTPS, browsers may block an insecure ws://
+  connection. In that case the deployment setup will need secure WebSockets
+  (wss://); do not assume the current local endpoint is production-ready.
+
+3. MESSAGE ENVELOPE
+-------------------
+Every valid MQTT message forwarded by the backend is sent as a JSON string
+with this structure:
+
+{
+  "topic": "railway/sensors",
+  "data": {
+    "system_id": "miniature-loop-01",
+    "ultrasonic_distance_cm": 18,
+    "ir1": 0,
+    "ir2": 1,
+    "ir3": 1
+  }
+}
+
+The frontend should:
+1. Receive the WebSocket message.
+2. Parse event.data with JSON.parse().
+3. Read message.topic to identify the message category.
+4. Read message.data to access the actual payload.
+
+Do not expect the sensor fields at the top level. They are nested inside data.
+
+4. MQTT TOPICS AND PAYLOAD FIELDS
+---------------------------------
+
+A) SENSORS
+Topic:
+    railway/sensors
+
+Example payload:
+{
+  "system_id": "miniature-loop-01",
+  "ultrasonic_distance_cm": 18,
+  "ir1": 0,
+  "ir2": 1,
+  "ir3": 1
+}
+
+Fields:
+- system_id: string
+- ultrasonic_distance_cm: number
+- ir1: number, expected value 0 or 1
+- ir2: number, expected value 0 or 1
+- ir3: number, expected value 0 or 1
+
+IMPORTANT:
+All three IR sensors exist in the current sensor payload, including ir3.
+Make sure the dashboard does not accidentally ignore ir3.
+
+B) EVENTS
+Topic:
+    railway/events
+
+Example payload:
+{
+  "system_id": "miniature-loop-01",
+  "event": "TRAIN_ARRIVED"
+}
+
+Event values currently accepted by the backend:
+- TRAIN_DETECTED
+- TRAIN_ARRIVED
+- TRAIN_LEFT
+
+C) SYSTEM STATUS
+Topic:
+    railway/status
+
+Example payload:
+{
+  "system_id": "miniature-loop-01",
+  "gate": "CLOSED",
+  "signal": "RED",
+  "buzzer": true
+}
+
+Fields:
+- system_id: string
+- gate: "OPEN" or "CLOSED"
+- signal: "RED", "YELLOW", or "GREEN"
+- buzzer: boolean (true or false)
+
+5. FRONTEND IMPLEMENTATION CHECKLIST
+------------------------------------
+- Find where the dashboard currently gets its demo data.
+- Keep the existing UI, charts, and railway visualization where possible.
+- Add one WebSocket connection to the backend.
+- Parse incoming JSON messages.
+- Route messages based on the topic field:
+    railway/sensors -> sensor readings and sensor indicators
+    railway/events  -> event/history display
+    railway/status  -> gate, signal, and buzzer status
+- Use message.data for the payload.
+- Include ir1, ir2, AND ir3 wherever the sensor state is displayed or processed.
+- Replace or disable demo data when live mode is selected; avoid mixing demo
+  and live values unintentionally.
+- Update the dashboard when messages arrive rather than expecting a fixed
+  message interval.
+- Handle malformed messages safely so one bad message does not crash the UI.
+- Show a clear connection state, such as Connected / Disconnected.
+- Handle onerror and onclose.
+- Attempt reconnection after an unexpected disconnect, with a sensible delay.
+- Avoid creating multiple WebSocket connections when components or scripts
+  initialize more than once.
+- Close the connection when the page/app is intentionally shut down, where
+  appropriate.
+
+6. SIMPLE JAVASCRIPT CONNECTION EXAMPLE
+---------------------------------------
+This is a minimal example only. Adapt it to the existing app structure:
+
+const socket = new WebSocket("ws://BACKEND_IP:8765");
+
+socket.onopen = () => {
+    console.log("Connected to Railway Backend");
+};
+
+socket.onmessage = (event) => {
+    try {
+        const message = JSON.parse(event.data);
+
+        switch (message.topic) {
+            case "railway/sensors":
+                console.log("Sensors:", message.data);
+                // Update sensor values, including ir1, ir2, and ir3.
+                break;
+
+            case "railway/events":
+                console.log("Event:", message.data);
+                // Update event/history section.
+                break;
+
+            case "railway/status":
+                console.log("System status:", message.data);
+                // Update gate, signal, and buzzer indicators.
+                break;
+
+            default:
+                console.warn("Unknown topic:", message.topic);
+        }
+    } catch (error) {
+        console.error("Invalid WebSocket message:", error);
+    }
+};
+
+socket.onerror = (error) => {
+    console.error("WebSocket error:", error);
+};
+
+socket.onclose = () => {
+    console.log("Disconnected from Railway Backend");
+};
+
+Do not copy this example blindly if the project already has an app-wide
+connection manager. Prefer integrating the connection into the existing
+frontend architecture instead of opening duplicate connections.
+
+7. BACKEND BEHAVIOR AND EXPECTATIONS
+------------------------------------
+- The backend subscribes to:
+    railway/sensors
+    railway/events
+    railway/status
+- It validates incoming MQTT payloads.
+- Valid messages are logged to:
+    BackEnd/logs/railway-logs.txt
+- Valid messages are forwarded to connected WebSocket clients.
+- Invalid messages are rejected by the message handler and are not forwarded.
+- The backend currently broadcasts each received valid message to all
+  connected WebSocket clients.
+- The backend does not provide a database or REST API in the current setup.
+- The frontend should treat incoming messages as live updates, not as a
+  complete historical dataset. The TXT log is maintained by the backend.
+
+8. TESTING PROCEDURE
+--------------------
+1. Start the backend from the BackEnd directory:
+
+       source .venv/bin/activate
+       python app.py
+
+2. Confirm the terminal reports:
+   - WebSocket server running on port 8765
+   - Connected successfully!
+   - Subscribed to all three topics
+
+3. Connect the frontend to:
+       ws://BACKEND_IP:8765
+
+4. Run the MQTT test publisher from another terminal:
+
+       python mqtt_publisher.py
+
+5. Confirm the dashboard receives and handles:
+   - one railway/sensors message
+   - one railway/events message
+   - one railway/status message
+
+6. Confirm that ir1, ir2, and ir3 are all handled.
+
+7. Repeat after disconnecting and reconnecting the frontend to verify that
+   the connection is restored and new messages are received.
+
+9. CURRENT TEST STATUS
+----------------------
+Already tested successfully:
+- Python backend connects to EMQX Cloud.
+- Backend subscribes to the three MQTT topics.
+- Test publisher sends sensor, event, and status messages.
+- Backend validates and logs the test messages.
+- Backend forwards the messages through WebSocket.
+- A separate WebSocket test client successfully received all three messages.
+
+Not yet tested:
+- Actual BetaFront dashboard integration.
+- Physical ESP32 to dashboard end-to-end operation, because the ESP32 was
+  unavailable during the backend testing.
+
+10. IMPORTANT NOTES
+-------------------
+- Do not put MQTT broker credentials in frontend JavaScript.
+- Do not rename payload fields on the frontend without coordinating with
+  the backend/ESP32 code.
+- If a new sensor or field is added, check whether backend validation allows
+  it and update the frontend handling/display.
+- If a field appears in the JSON but not on the dashboard, check the frontend
+  data mapping and rendering code first.
+- If a field is missing from the JSON itself, check the MQTT publisher/ESP32
+  payload and backend validation.
+- The frontend developer can inspect the BackEnd source files for exact
+  implementation details:
+    message_handler.py  -> payload validation and logging
+    mqtt_client.py      -> MQTT connection, subscriptions, message callback
+    websocket_server.py -> WebSocket server and broadcasting
+    mqtt_publisher.py   -> test message examples
+    app.py              -> backend startup
+
+END OF GUIDE

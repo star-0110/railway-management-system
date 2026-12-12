@@ -172,6 +172,17 @@ window.RAILWAY_CHARTS = (() => {
         svg.appendChild(defs);
 
         // Plot contiguous valid segments
+        if (values.length === 0) {
+            svg.appendChild(el("text", {
+                x: (pad.left + plotW / 2).toFixed(1),
+                y: (pad.top + plotH / 2 + 4).toFixed(1),
+                fill: "#7f8b99",
+                "font-size": "12",
+                "text-anchor": "middle"
+            }, "Waiting for live telemetry..."));
+            return;
+        }
+
         let segment = [];
         const flushSegment = () => {
             if (segment.length === 0) return;
@@ -216,6 +227,17 @@ window.RAILWAY_CHARTS = (() => {
         });
 
         // X-axis timestamps (every 2nd tick)
+        if (timestamps.length === 0) {
+            svg.appendChild(el("text", {
+                x: (pad.left + plotW / 2).toFixed(1),
+                y: (pad.top + plotH / 2 + 4).toFixed(1),
+                fill: "#7f8b99",
+                "font-size": "12",
+                "text-anchor": "middle"
+            }, "Waiting for live telemetry..."));
+            return;
+        }
+
         timestamps.forEach((ts, i) => {
             if (i % 2 === 0 || i === timestamps.length - 1) {
                 svg.appendChild(el("text", {
@@ -238,11 +260,12 @@ window.RAILWAY_CHARTS = (() => {
 
         const xScale = (i) => pad.left + (i / Math.max(1, timestamps.length - 1)) * plotW;
 
-        // 3 horizontal lanes (IR1, IR2, Gate)
+        // 4 horizontal lanes (IR1, IR2, IR3, Gate)
         const lanes = [
-            { label: "IR1", yBase: pad.top + plotH * 0.25, h: 28, data: series.ir1, color: "#38bdf8" },
-            { label: "IR2", yBase: pad.top + plotH * 0.58, h: 28, data: series.ir2, color: "#35d6d0" },
-            { label: "GATE", yBase: pad.top + plotH * 0.90, h: 28, data: series.gate, color: "#33c481" }
+            { label: "IR1", yBase: pad.top + plotH * 0.21, h: 20, data: series.ir1 || [], color: "#38bdf8" },
+            { label: "IR2", yBase: pad.top + plotH * 0.45, h: 20, data: series.ir2 || [], color: "#35d6d0" },
+            { label: "IR3", yBase: pad.top + plotH * 0.69, h: 20, data: series.ir3 || [], color: "#a855f7" },
+            { label: "GATE", yBase: pad.top + plotH * 0.93, h: 20, data: series.gate || [], color: "#33c481" }
         ];
 
         lanes.forEach((lane) => {
@@ -281,6 +304,17 @@ window.RAILWAY_CHARTS = (() => {
                 }));
             }
         });
+
+        if (timestamps.length === 0) {
+            svg.appendChild(el("text", {
+                x: (pad.left + plotW / 2).toFixed(1),
+                y: (pad.top + plotH / 2 + 4).toFixed(1),
+                fill: "#7f8b99",
+                "font-size": "12",
+                "text-anchor": "middle"
+            }, "Waiting for live telemetry..."));
+            return;
+        }
 
         timestamps.forEach((ts, i) => {
             if (i % 2 === 0 || i === timestamps.length - 1) {

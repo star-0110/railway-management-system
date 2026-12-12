@@ -1,22 +1,28 @@
 /**
  * Railway Monitoring System — Local Configuration
  *
- * Geometry, sensor positions, and thresholds are configurable here
- * until physical measurements of the miniature railway are confirmed.
- * Do NOT store private MQTT credentials in committed frontend source.
+ * Geometry, sensor positions, thresholds, and WebSocket endpoint are
+ * configurable here. Do NOT store private MQTT credentials in frontend source.
  */
 window.RAILWAY_CONFIG = {
     systemId: "miniature-loop-01",
     gatewayId: "esp32-node-01",
     firmwareRef: "railwaySystem.ino (read-only)",
 
-    // Data mode: "demo" | "live" (MQTT over WebSockets not yet enabled in Phase 1)
-    defaultMode: "demo",
+    // Data mode: "live" (Python Backend WebSocket) | "demo" (deterministic fixtures)
+    defaultMode: "live",
+
+    // Python Backend WebSocket endpoint (matches backend/websocket_server.py port 8765)
+    websocket: {
+        url: `ws://${window.location.hostname || "localhost"}:8765`,
+        reconnectMinMs: 2000,
+        reconnectMaxMs: 10000
+    },
 
     // Thresholds matching railwaySystem.ino baseline
     thresholds: {
         ultrasonicArrivalCm: 25,       // railwaySystem.ino: if (d < 25) t = 1;
-        ultrasonicMaxRangeCm: 200,     // display scale max
+        ultrasonicMaxRangeCm: 200,     // backend/message_handler.py: MAX_ULTRASONIC_DISTANCE = 200
         staleTelemetryMs: 5000,        // telemetry considered stale after 5s
         irDwellWarningMs: 15000        // suspected stuck sensor if active > 15s
     },
@@ -44,7 +50,7 @@ window.RAILWAY_CONFIG = {
                 gpio: "GPIO 4",
                 angleDeg: 250,
                 radialOffset: 0.84,
-                note: "Arrival trigger input (active LOW). Arms crossing sequence when ultrasonic < 25 cm."
+                note: "Arrival trigger input (0 = detected / LOW, 1 = clear / HIGH)."
             },
             {
                 id: "gate",
@@ -53,16 +59,16 @@ window.RAILWAY_CONFIG = {
                 gpio: "GPIO 12",
                 angleDeg: 285,
                 radialOffset: 1.16,
-                note: "Commanded angle only (0 deg = Closed, 180 deg = Open). No physical limit switch."
+                note: "Commanded state (OPEN / CLOSED). No physical limit switch."
             },
             {
                 id: "signal",
                 name: "Signal LEDs",
-                type: "Red / Green LEDs",
+                type: "Red / Yellow / Green LEDs",
                 gpio: "RED 32 / GREEN 14",
                 angleDeg: 300,
                 radialOffset: 0.82,
-                note: "Output state driven by ESP32 arrival/departure sequence."
+                note: "Output state driven by railway/status (RED, YELLOW, GREEN)."
             },
             {
                 id: "buzzer",
@@ -80,7 +86,16 @@ window.RAILWAY_CONFIG = {
                 gpio: "GPIO 23",
                 angleDeg: 345,
                 radialOffset: 0.84,
-                note: "Departure trigger input (active LOW). Resets gate, signal, and buzzer."
+                note: "Track IR sensor 2 (0 = detected / LOW, 1 = clear / HIGH)."
+            },
+            {
+                id: "ir3",
+                name: "IR Sensor 3",
+                type: "Digital IR Detector",
+                gpio: "Backend payload (ir3)",
+                angleDeg: 35,
+                radialOffset: 0.84,
+                note: "Track IR sensor 3 (0 = detected / LOW, 1 = clear / HIGH)."
             },
             {
                 id: "motor",

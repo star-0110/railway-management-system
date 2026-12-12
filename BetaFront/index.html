@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RAILWAY — Miniature Railway Monitoring System</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2335d6d0' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <title>STARFIRE RAILWAY SYSTEMS — Monitoring Dashboard</title>
+    <link rel="icon" type="image/png" href="assets/images/starfire-mark.png">
+    <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
     <!-- Subtle ambient wave mesh matching reference -->
@@ -31,22 +31,23 @@
                 </svg>
             </button>
             <div class="brand-wordmark">
-                <span>RAILWAY</span>
-                <span class="brand-sub">Monitoring System</span>
+                <img src="assets/images/starfire-mark.png" alt="Starfire Railway Systems logo" class="brand-logo">
+                <span>STARFIRE</span>
+                <span class="brand-sub">Railway Systems</span>
             </div>
         </div>
 
         <div class="topbar-right">
-            <span class="status-badge is-demo" title="Deterministic sample fixtures — no live MQTT connection">
+            <span id="mode-badge" class="status-badge is-online" title="Active telemetry source">
                 <span class="dot"></span>
-                <span>DEMO DATA</span>
+                <span id="mode-badge-text">LIVE MODE</span>
             </span>
-            <span id="esp-status-badge" class="status-badge is-online">
+            <span id="esp-status-badge" class="status-badge is-offline">
                 <span class="dot"></span>
-                <span id="esp-status-text">ESP32: Demo Online</span>
+                <span id="esp-status-text">Telemetry: Waiting</span>
             </span>
-            <span class="status-badge topbar-mqtt-badge" title="MQTT WebSocket transport planned for Phase 2">
-                <span>MQTT: Not Connected</span>
+            <span id="ws-status-badge" class="status-badge topbar-mqtt-badge is-offline" title="Python Backend WebSocket (port 8765)">
+                <span id="ws-status-text">WS: Disconnected</span>
             </span>
             <button type="button" id="profile-toggle-btn" class="avatar-btn" aria-label="Operator session info" aria-expanded="false" aria-controls="operator-popover" title="Operator Session &amp; Transport Info">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -61,7 +62,10 @@
     <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
     <aside id="side-drawer" class="side-drawer" aria-label="System Navigation and Hardware Reference" aria-hidden="true">
         <div class="drawer-head">
-            <span class="brand-wordmark" style="font-size:14px;">RAILWAY SYSTEM</span>
+            <span class="brand-wordmark" style="font-size:12.5px;">
+                <img src="assets/images/starfire-mark.png" alt="" class="brand-logo" style="width:24px;height:24px;">
+                <span>STARFIRE RAILWAY SYSTEMS</span>
+            </span>
             <button type="button" id="drawer-close-btn" class="icon-btn" aria-label="Close navigation menu">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                     <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -114,11 +118,12 @@
         </div>
         <div class="kv-list" style="grid-template-columns:110px 1fr;">
             <div class="kv-key">Access</div><div class="kv-val c-normal">Read-Only</div>
-            <div class="kv-key">Mode</div><div class="kv-val c-warning">DEMO DATA</div>
-            <div class="kv-key">MQTT Broker</div><div class="kv-val">ws://localhost:9001</div>
-            <div class="kv-key">Broker State</div><div class="kv-val">Not connected</div>
-            <div class="kv-key">Persistence</div><div class="kv-val">Session fixtures</div>
+            <div class="kv-key">Mode</div><div id="popover-mode-val" class="kv-val c-normal">LIVE (WebSocket)</div>
+            <div class="kv-key">Backend WS</div><div id="popover-ws-url" class="kv-val">ws://localhost:8765</div>
+            <div class="kv-key">WS State</div><div id="popover-ws-state" class="kv-val">Disconnected</div>
+            <div class="kv-key">Persistence</div><div class="kv-val">Backend TXT + Session</div>
         </div>
+        <button type="button" id="ws-reconnect-btn" class="mini-btn" style="width:100%;">Reconnect WebSocket</button>
     </div>
 
     <main class="app-shell">
@@ -160,7 +165,11 @@
             </nav>
 
             <div class="toolbar-controls">
-                <select id="scenario-select" class="control-select" aria-label="Demo scenario fixture" title="Select Demo Scenario"></select>
+                <select id="data-mode-select" class="control-select" aria-label="Data mode" title="Switch between Live WebSocket and Demo Fixtures">
+                    <option value="live" selected>Live (Backend WS)</option>
+                    <option value="demo">Demo Fixtures</option>
+                </select>
+                <select id="scenario-select" class="control-select" aria-label="Demo scenario fixture" title="Select Demo Scenario" style="display:none;"></select>
 
                 <div class="control-group">
                     <button type="button" id="prev-window-btn" aria-label="Previous time window" title="Step backward in time">&laquo;</button>
@@ -208,8 +217,8 @@
                 </div>
                 <div class="context-chip">
                     <span class="context-chip-key">Mode</span>
-                    <button type="button" id="chip-cycle-scenario-btn" class="context-chip-btn" title="Cycle demo scenario fixture">
-                        <span class="context-chip-val" style="color:var(--status-warning)">DEMO DATA (Cycle)</span>
+                    <button type="button" id="chip-cycle-scenario-btn" class="context-chip-btn" title="Switch mode or cycle demo scenario">
+                        <span id="chip-mode-val" class="context-chip-val" style="color:var(--status-normal)">LIVE (WS :8765)</span>
                     </button>
                 </div>
             </div>
@@ -224,10 +233,10 @@
             <div class="hero-grid">
                 <div class="panel identity-panel">
                     <div class="identity-brand">
-                        <span class="identity-title">RAILWAY</span>
+                        <span class="identity-title">STARFIRE</span>
                         <span class="identity-dash"></span>
                         <div class="identity-subtitle">
-                            <div>Miniature Track</div>
+                            <div>Railway Systems</div>
                             <div>Telemetry &amp; Diagnostics</div>
                         </div>
                     </div>
@@ -245,9 +254,9 @@
                         </div>
                     </div>
                     <div class="kpi-value-wrap">
-                        <span id="kpi-esp-link" class="kpi-value tabular c-normal">150 ms</span>
+                        <span id="kpi-esp-link" class="kpi-value tabular c-muted">--</span>
                     </div>
-                    <div id="kpi-esp-sub" class="kpi-sub">ESP32 Online (Demo Fixture)</div>
+                    <div id="kpi-esp-sub" class="kpi-sub">Waiting for backend</div>
                 </div>
 
                 <div class="panel kpi-tile">
@@ -258,7 +267,7 @@
                         </div>
                     </div>
                     <div class="kpi-value-wrap">
-                        <span id="kpi-sample-rate" class="kpi-value tabular">6.7</span>
+                        <span id="kpi-sample-rate" class="kpi-value tabular">0.0</span>
                         <span class="kpi-unit">/s</span>
                     </div>
                     <svg id="kpi-sparkline" class="sparkline-bg" viewBox="0 0 220 44" preserveAspectRatio="none"></svg>
@@ -308,7 +317,7 @@
                             <div class="tile-head">
                                 <div class="tile-head-left"><span>System State</span></div>
                             </div>
-                            <div id="hw-state-word" class="status-word c-normal">NORMAL</div>
+                            <div id="hw-state-word" class="status-word c-muted">WAITING</div>
                         </div>
 
                         <button type="button" class="panel status-card status-card-btn" data-inspect-comp="ultrasonic" title="Inspect Ultrasonic Sensor on track schematic">
@@ -317,7 +326,7 @@
                             </div>
                             <div class="gauge-wrap">
                                 <svg id="gauge-ultrasonic" class="gauge-svg" viewBox="0 0 120 74"></svg>
-                                <div id="gauge-ultrasonic-val" class="gauge-reading tabular">74.2 cm</div>
+                                <div id="gauge-ultrasonic-val" class="gauge-reading tabular">--</div>
                             </div>
                         </button>
 
@@ -327,17 +336,17 @@
                             </div>
                             <div class="gauge-wrap">
                                 <svg id="gauge-gate" class="gauge-svg" viewBox="0 0 120 74"></svg>
-                                <div id="gauge-gate-val" class="gauge-reading tabular">180&deg;</div>
+                                <div id="gauge-gate-val" class="gauge-reading tabular">--</div>
                             </div>
                         </button>
 
                         <button type="button" class="panel status-card status-card-btn" data-inspect-comp="ir1" title="Inspect IR Sensors on track schematic">
                             <div class="tile-head">
-                                <div class="tile-head-left"><span>IR1 / IR2 (GPIO 4/23)</span></div>
+                                <div class="tile-head-left"><span>IR1 / IR2 / IR3</span></div>
                             </div>
                             <div class="readout-center">
-                                <div id="hw-ir-readout" class="readout-main tabular c-normal">CLR / CLR</div>
-                                <div id="hw-ir-sub" class="readout-sub tabular">RAW: HIGH / HIGH</div>
+                                <div id="hw-ir-readout" class="readout-main tabular c-muted">-- / -- / --</div>
+                                <div id="hw-ir-sub" class="readout-sub tabular">RAW: -- / -- / --</div>
                             </div>
                         </button>
 
@@ -346,8 +355,8 @@
                                 <div class="tile-head-left"><span>Signal &amp; Buzzer</span></div>
                             </div>
                             <div class="readout-center">
-                                <div id="hw-signal-readout" class="readout-main tabular c-normal">GREEN</div>
-                                <div id="hw-buzzer-sub" class="readout-sub">Buzzer: Inactive</div>
+                                <div id="hw-signal-readout" class="readout-main tabular c-muted">UNKNOWN</div>
+                                <div id="hw-buzzer-sub" class="readout-sub">Buzzer: Unknown</div>
                             </div>
                         </button>
 
@@ -382,7 +391,7 @@
                             <div class="tile-head">
                                 <div class="tile-head-left">
                                     <svg class="tile-icon c-cyan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"></path></svg>
-                                    <span>IR1, IR2 &amp; Gate Command Timeline</span>
+                                    <span>IR1, IR2, IR3 &amp; Gate Command Timeline</span>
                                 </div>
                             </div>
                             <div class="chart-canvas-wrap">
@@ -498,12 +507,12 @@
              PAGE 3: DATA EXPLORER
              ============================================================== -->
         <section id="page-data-explorer" class="page-view" aria-label="Data Explorer">
-            <div class="notice-banner">
-                <div><strong>DEMO DATA:</strong> Charts below display deterministic scenario fixtures. Live historical telemetry will populate after MQTT WebSocket integration.</div>
+            <div id="explorer-mode-banner" class="notice-banner">
+                <div id="explorer-mode-banner-text"><strong>LIVE MODE:</strong> Displaying telemetry received from Python backend WebSocket. History builds while connected.</div>
                 <select id="explorer-component-filter" class="control-select" aria-label="Filter explorer channels">
                     <option value="ALL">All Channels</option>
                     <option value="ULTRASONIC">Ultrasonic Distance</option>
-                    <option value="IR_GATE">IR1 / IR2 &amp; Gate</option>
+                    <option value="IR_GATE">IR1 / IR2 / IR3 &amp; Gate</option>
                 </select>
             </div>
 
@@ -578,6 +587,7 @@
                             <option value="ULTRASONIC">ULTRASONIC</option>
                             <option value="IR1">IR1</option>
                             <option value="IR2">IR2</option>
+                            <option value="IR3">IR3</option>
                             <option value="GATE">GATE</option>
                             <option value="SIGNAL">SIGNAL</option>
                             <option value="BUZZER">BUZZER</option>
@@ -593,10 +603,11 @@
         </section>
     </main>
 
-    <script src="config.js?v=5"></script>
-    <script src="js/demo-fixtures.js?v=5"></script>
-    <script src="js/charts.js?v=5"></script>
-    <script src="js/railway-map.js?v=5"></script>
-    <script src="js/app.js?v=5"></script>
+    <script src="config.js?v=6"></script>
+    <script src="js/demo-fixtures.js?v=6"></script>
+    <script src="js/charts.js?v=6"></script>
+    <script src="js/railway-map.js?v=6"></script>
+    <script src="js/ws-client.js?v=6"></script>
+    <script src="js/app.js?v=6"></script>
 </body>
 </html>

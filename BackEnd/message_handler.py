@@ -1,11 +1,14 @@
 import json
 import logging
+import os
 
 
 LOG_FILE = "logs/railway-logs.txt"
 
 SYSTEM_ID = "miniature-loop-01"
 MAX_ULTRASONIC_DISTANCE = 200
+
+os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
 
 
 logging.basicConfig(

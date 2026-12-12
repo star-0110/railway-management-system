@@ -1,9 +1,13 @@
 /**
- * Railway Monitoring System — Main Application Controller (Phase 1)
+ * Railway Monitoring System — Main Application Controller
+ * Supports Live Mode (Python Backend WebSocket on port 8765) and Demo Mode.
  */
 (() => {
+    const MAX_LIVE_POINTS = 40;
+
     const state = {
         activePage: "overview",
+        dataMode: (window.RAILWAY_CONFIG && window.RAILWAY_CONFIG.defaultMode) || "live",
         scenarioId: "normal",
         timeRange: "1h",
         windowOffset: 0,
@@ -19,12 +23,49 @@
         explorerComponentFilter: "ALL"
     };
 
+    function createEmptyLiveModel() {
+        return {
+            wsState: "disconnected",
+            wsDetail: "Disconnected",
+            lastMsgTimeMs: null,
+            msgTimestampsMs: [],
+            espOnline: false,
+            systemState: "WAITING",
+            systemSeverity: "muted",
+            telemetryAgeMs: null,
+            sampleRateHz: 0,
+            samplesSparkline: [],
+            ultrasonic: { valid: false, timeout: false, distanceCm: null },
+            ir1: { raw: null, detected: null, lastChange: "--" },
+            ir2: { raw: null, detected: null, lastChange: "--" },
+            ir3: { raw: null, detected: null, lastChange: "--" },
+            gate: { commandedState: "UNKNOWN", servoAngleDeg: null },
+            signal: "UNKNOWN",
+            buzzerActive: null,
+            motor: { available: false, state: "Not instrumented" },
+            speed: { available: false, label: "Not measured" },
+            positionSummary: "Position unknown",
+            timestamps: [],
+            distanceSeries: [],
+            timeoutIndices: [],
+            ir1Series: [],
+            ir2Series: [],
+            ir3Series: [],
+            gateSeries: [],
+            events: []
+        };
+    }
+
+    let liveModel = createEmptyLiveModel();
+    let liveEventSeq = 1;
+
     const els = {};
 
     function cacheDom() {
         els.navPills = document.querySelectorAll("[data-page]");
         els.drawerNavBtns = document.querySelectorAll("[data-drawer-page]");
         els.pageViews = document.querySelectorAll(".page-view");
+        els.dataModeSelect = document.getElementById("data-mode-select");
         els.scenarioSelect = document.getElementById("scenario-select");
         els.timeRangeSelect = document.getElementById("time-range-select");
         els.prevWindowBtn = document.getElementById("prev-window-btn");
@@ -32,8 +73,18 @@
         els.refreshSelect = document.getElementById("refresh-select");
         els.manualRefreshBtn = document.getElementById("manual-refresh-btn");
         els.lastSyncText = document.getElementById("last-sync-text");
+        els.modeBadge = document.getElementById("mode-badge");
+        els.modeBadgeText = document.getElementById("mode-badge-text");
         els.espStatusBadge = document.getElementById("esp-status-badge");
         els.espStatusText = document.getElementById("esp-status-text");
+        els.wsStatusBadge = document.getElementById("ws-status-badge");
+        els.wsStatusText = document.getElementById("ws-status-text");
+        els.popoverModeVal = document.getElementById("popover-mode-val");
+        els.popoverWsUrl = document.getElementById("popover-ws-url");
+        els.popoverWsState = document.getElementById("popover-ws-state");
+        els.wsReconnectBtn = document.getElementById("ws-reconnect-btn");
+        els.chipModeVal = document.getElementById("chip-mode-val");
+        els.explorerModeBannerText = document.getElementById("explorer-mode-banner-text");
 
         // Drawer & Popover
         els.menuToggleBtn = document.getElementById("menu-toggle-btn");
@@ -117,7 +168,11 @@
             view.classList.toggle("is-active", view.id === `page-${pageId}`);
         });
         if (window.location.hash !== `#${pageId}`) {
-            history.replaceState(null, "", `#${pageId}`);
+            try {
+                history.replaceState(null, "", `#${pageId}`);
+            } catch (_) {
+                window.location.hash = pageId;
+            }
         }
         renderAll();
     }
@@ -141,7 +196,23 @@
 
     function renderOverview(scenario, timestamps) {
         // Top KPI Row
-        if (scenario.espOnline) {
+        if (state.dataMode === "live") {
+            if (liveModel.wsState !== "connected") {
+                els.kpiEspLink.textContent = "OFFLINE";
+                els.kpiEspLink.className = "kpi-value tabular c-critical";
+                els.kpiEspSub.textContent = liveModel.wsDetail || "WebSocket disconnected";
+            } else if (!liveModel.lastMsgTimeMs) {
+                els.kpiEspLink.textContent = "WAITING";
+                els.kpiEspLink.className = "kpi-value tabular c-muted";
+                els.kpiEspSub.textContent = "Connected — awaiting telemetry";
+            } else {
+                const ageMs = Date.now() - liveModel.lastMsgTimeMs;
+                const isStale = ageMs > window.RAILWAY_CONFIG.thresholds.staleTelemetryMs;
+                els.kpiEspLink.textContent = ageMs < 1000 ? `${ageMs} ms` : `${(ageMs / 1000).toFixed(1)} s`;
+                els.kpiEspLink.className = `kpi-value tabular ${isStale ? "c-warning" : "c-normal"}`;
+                els.kpiEspSub.textContent = isStale ? "Telemetry stale (>5s)" : "Live backend stream";
+            }
+        } else if (scenario.espOnline) {
             els.kpiEspLink.textContent = `${scenario.telemetryAgeMs} ms`;
             els.kpiEspLink.className = "kpi-value tabular c-normal";
             els.kpiEspSub.textContent = "ESP32 Online (Demo Fixture)";
@@ -190,22 +261,31 @@
         });
         els.gaugeGateVal.textContent = gate.servoAngleDeg !== null ? `${gate.servoAngleDeg}°` : "UNKNOWN";
 
-        // IR1 / IR2 Readout
-        if (!scenario.espOnline) {
-            els.hwIrReadout.textContent = "UNKNOWN";
+        // IR1 / IR2 / IR3 Readout
+        if (!scenario.espOnline || scenario.ir1.detected === null) {
+            els.hwIrReadout.textContent = "-- / -- / --";
             els.hwIrReadout.className = "readout-main tabular c-muted";
-            els.hwIrSub.textContent = "GPIO 4 / GPIO 23 stale";
+            els.hwIrSub.textContent = scenario.espOnline ? "RAW: -- / -- / --" : "Waiting for sensor data";
         } else {
             const ir1Txt = scenario.ir1.detected ? "DET" : "CLR";
             const ir2Txt = scenario.ir2.detected ? "DET" : "CLR";
-            els.hwIrReadout.textContent = `${ir1Txt} / ${ir2Txt}`;
-            els.hwIrReadout.className = `readout-main tabular ${(scenario.ir1.detected || scenario.ir2.detected) ? "c-cyan" : "c-normal"}`;
-            els.hwIrSub.textContent = `RAW: ${scenario.ir1.raw === 0 ? "LOW" : "HIGH"} / ${scenario.ir2.raw === 0 ? "LOW" : "HIGH"}`;
+            const ir3Det = scenario.ir3 ? scenario.ir3.detected : null;
+            const ir3Txt = ir3Det === null ? "--" : (ir3Det ? "DET" : "CLR");
+            const anyDet = scenario.ir1.detected || scenario.ir2.detected || ir3Det;
+            els.hwIrReadout.textContent = `${ir1Txt} / ${ir2Txt} / ${ir3Txt}`;
+            els.hwIrReadout.className = `readout-main tabular ${anyDet ? "c-cyan" : "c-normal"}`;
+            const rawStr = [scenario.ir1, scenario.ir2, scenario.ir3]
+                .map(s => (!s || s.raw === null) ? "--" : (s.raw === 0 ? "LOW" : "HIGH"))
+                .join(" / ");
+            els.hwIrSub.textContent = `RAW: ${rawStr}`;
         }
 
         // Signal & Buzzer
         els.hwSignalReadout.textContent = scenario.signal;
-        els.hwSignalReadout.className = `readout-main tabular ${scenario.signal === "RED" ? "c-critical" : (scenario.signal === "GREEN" ? "c-normal" : "c-muted")}`;
+        const sigColor = scenario.signal === "RED"
+            ? "c-critical"
+            : (scenario.signal === "YELLOW" ? "c-warning" : (scenario.signal === "GREEN" ? "c-normal" : "c-muted"));
+        els.hwSignalReadout.className = `readout-main tabular ${sigColor}`;
         els.hwBuzzerSub.textContent = scenario.buzzerActive === null
             ? "Buzzer: Unknown"
             : (scenario.buzzerActive ? "Buzzer: ACTIVE (720 Hz)" : "Buzzer: Inactive");
@@ -220,6 +300,7 @@
         window.RAILWAY_CHARTS.renderTimelineChart(els.chartTimeline, timestamps, {
             ir1: scenario.ir1Series,
             ir2: scenario.ir2Series,
+            ir3: scenario.ir3Series,
             gate: scenario.gateSeries
         });
         window.RAILWAY_CHARTS.renderDistanceChart(
@@ -233,9 +314,10 @@
         window.RAILWAY_CHARTS.attachChartHover(els.chartTimeline, els.tooltipTimeline, timestamps, (idx, ts) => {
             const ir1 = scenario.ir1Series[idx];
             const ir2 = scenario.ir2Series[idx];
+            const ir3 = (scenario.ir3Series || [])[idx];
             const gt = scenario.gateSeries[idx];
-            const fmt = (v, hi, lo) => v === null ? "N/A" : (v ? hi : lo);
-            return `${ts} | IR1:${fmt(ir1, "DET", "CLR")} IR2:${fmt(ir2, "DET", "CLR")} Gate:${fmt(gt, "OPEN", "CLOSED")}`;
+            const fmt = (v, hi, lo) => (v === null || v === undefined) ? "N/A" : (v ? hi : lo);
+            return `${ts} | IR1:${fmt(ir1, "DET", "CLR")} IR2:${fmt(ir2, "DET", "CLR")} IR3:${fmt(ir3, "DET", "CLR")} Gate:${fmt(gt, "OPEN", "CLOSED")}`;
         });
 
         window.RAILWAY_CHARTS.attachChartHover(els.chartDistance, els.tooltipDistance, timestamps, (idx, ts) => {
@@ -255,13 +337,16 @@
         `;
 
         const activePct = (arr) => {
-            const valid = arr.filter(v => v !== null);
+            if (!arr || !arr.length) return "—";
+            const valid = arr.filter(v => v !== null && v !== undefined);
             if (!valid.length) return "—";
             return `${Math.round((valid.filter(Boolean).length / valid.length) * 100)}%`;
         };
+        const irLast = (ir) => (!ir || ir.detected === null) ? "—" : (ir.detected ? "LOW" : "HIGH");
         els.timelineLegendBody.innerHTML = `
-            <tr><td><span class="swatch" style="background:#38bdf8"></span>IR1 (GPIO 4)</td><td>${activePct(scenario.ir1Series)}</td><td>${scenario.ir1.detected ? "LOW" : "HIGH"}</td></tr>
-            <tr><td><span class="swatch" style="background:#35d6d0"></span>IR2 (GPIO 23)</td><td>${activePct(scenario.ir2Series)}</td><td>${scenario.ir2.detected ? "LOW" : "HIGH"}</td></tr>
+            <tr><td><span class="swatch" style="background:#38bdf8"></span>IR1 (GPIO 4)</td><td>${activePct(scenario.ir1Series)}</td><td>${irLast(scenario.ir1)}</td></tr>
+            <tr><td><span class="swatch" style="background:#35d6d0"></span>IR2 (GPIO 23)</td><td>${activePct(scenario.ir2Series)}</td><td>${irLast(scenario.ir2)}</td></tr>
+            <tr><td><span class="swatch" style="background:#a855f7"></span>IR3 (Backend)</td><td>${activePct(scenario.ir3Series)}</td><td>${irLast(scenario.ir3)}</td></tr>
             <tr><td><span class="swatch" style="background:#33c481"></span>Gate Cmd (GPIO 12)</td><td>${activePct(scenario.gateSeries)}</td><td>${scenario.gate.commandedState}</td></tr>
         `;
 
@@ -343,7 +428,7 @@
         window.RAILWAY_CHARTS.renderTimelineChart(
             els.explorerTimelineChart,
             timestamps,
-            { ir1: scenario.ir1Series, ir2: scenario.ir2Series, gate: scenario.gateSeries }
+            { ir1: scenario.ir1Series, ir2: scenario.ir2Series, ir3: scenario.ir3Series, gate: scenario.gateSeries }
         );
     }
 
@@ -469,16 +554,231 @@
         }
     }
 
+    function pushLiveEvent(severity, component, code, message, value = null, status = "INFORMATIONAL") {
+        const nowStr = new Date().toTimeString().slice(0, 8);
+        liveModel.events.unshift({
+            id: `LIVE-${liveEventSeq++}`,
+            time: nowStr,
+            severity,
+            component,
+            code,
+            message,
+            value,
+            status
+        });
+        if (liveModel.events.length > 100) {
+            liveModel.events.length = 100;
+        }
+    }
+
+    function appendLiveSeriesPoint(tsLabel, distVal, isTimeout, ir1Det, ir2Det, ir3Det, gateOpenVal) {
+        liveModel.timestamps.push(tsLabel);
+        liveModel.distanceSeries.push(distVal);
+        liveModel.ir1Series.push(ir1Det === null ? null : (ir1Det ? 1 : 0));
+        liveModel.ir2Series.push(ir2Det === null ? null : (ir2Det ? 1 : 0));
+        liveModel.ir3Series.push(ir3Det === null ? null : (ir3Det ? 1 : 0));
+        liveModel.gateSeries.push(gateOpenVal);
+        if (isTimeout) {
+            liveModel.timeoutIndices.push(liveModel.distanceSeries.length - 1);
+        }
+        if (liveModel.timestamps.length > MAX_LIVE_POINTS) {
+            liveModel.timestamps.shift();
+            liveModel.distanceSeries.shift();
+            liveModel.ir1Series.shift();
+            liveModel.ir2Series.shift();
+            liveModel.ir3Series.shift();
+            liveModel.gateSeries.shift();
+            liveModel.timeoutIndices = liveModel.timeoutIndices
+                .map(i => i - 1)
+                .filter(i => i >= 0);
+        }
+    }
+
+    function handleWebSocketMessage(topic, data) {
+        if (state.dataMode !== "live") return;
+        const nowMs = Date.now();
+        const nowStr = new Date(nowMs).toTimeString().slice(0, 8);
+        liveModel.lastMsgTimeMs = nowMs;
+        liveModel.espOnline = true;
+
+        // Track message rate over last 10 seconds
+        liveModel.msgTimestampsMs.push(nowMs);
+        liveModel.msgTimestampsMs = liveModel.msgTimestampsMs.filter(t => nowMs - t <= 10000);
+        const rate = Number((liveModel.msgTimestampsMs.length / 10).toFixed(1));
+        liveModel.sampleRateHz = rate;
+        liveModel.samplesSparkline.push(rate);
+        if (liveModel.samplesSparkline.length > 16) liveModel.samplesSparkline.shift();
+
+        if (topic === "railway/sensors") {
+            const dist = data.ultrasonic_distance_cm;
+            const isTimeout = dist === 0;
+            const valid = typeof dist === "number" && dist > 0 && dist <= window.RAILWAY_CONFIG.thresholds.ultrasonicMaxRangeCm;
+
+            if (isTimeout) {
+                if (!liveModel.ultrasonic.timeout) {
+                    pushLiveEvent("WARNING", "ULTRASONIC", "ULTRASONIC_TIMEOUT", "Received 0 cm (treated as timeout/invalid, not 0 cm)", "TIMEOUT", "ACTIVE");
+                }
+                liveModel.ultrasonic = { valid: false, timeout: true, distanceCm: null };
+            } else if (valid) {
+                liveModel.ultrasonic = { valid: true, timeout: false, distanceCm: dist };
+            }
+
+            const updateIr = (key, label, rawVal) => {
+                if (rawVal !== 0 && rawVal !== 1) return;
+                const detected = rawVal === 0;
+                const prev = liveModel[key].detected;
+                if (prev !== detected) {
+                    liveModel[key] = { raw: rawVal, detected, lastChange: nowStr };
+                    if (detected) {
+                        liveModel.positionSummary = `Last detected at ${label}`;
+                        pushLiveEvent("INFO", label, `${label}_DETECTED`, `Train detected at ${label} (active LOW)`, "LOW");
+                    } else if (prev === true) {
+                        pushLiveEvent("INFO", label, `${label}_CLEARED`, `${label} cleared (HIGH)`, "HIGH");
+                    }
+                }
+            };
+
+            updateIr("ir1", "IR1", data.ir1);
+            updateIr("ir2", "IR2", data.ir2);
+            updateIr("ir3", "IR3", data.ir3);
+
+            const gateNum = liveModel.gate.commandedState === "UNKNOWN"
+                ? null
+                : (liveModel.gate.commandedState === "OPEN" ? 1 : 0);
+            appendLiveSeriesPoint(
+                nowStr.slice(0, 5),
+                valid ? dist : null,
+                isTimeout,
+                liveModel.ir1.detected,
+                liveModel.ir2.detected,
+                liveModel.ir3.detected,
+                gateNum
+            );
+
+            // Derive system state honestly
+            if (isTimeout) {
+                liveModel.systemState = "WARNING";
+                liveModel.systemSeverity = "warning";
+            } else if (valid && dist < window.RAILWAY_CONFIG.thresholds.ultrasonicArrivalCm) {
+                liveModel.systemState = "ARRIVAL";
+                liveModel.systemSeverity = "warning";
+            } else {
+                liveModel.systemState = "NORMAL";
+                liveModel.systemSeverity = "normal";
+            }
+        } else if (topic === "railway/events") {
+            const evName = String(data.event || "UNKNOWN_EVENT");
+            pushLiveEvent("INFO", "ESP32", evName, `Backend event: ${evName}`, evName);
+            if (evName === "TRAIN_ARRIVED") {
+                liveModel.systemState = "ARRIVAL";
+                liveModel.systemSeverity = "warning";
+            } else if (evName === "TRAIN_LEFT") {
+                liveModel.systemState = "NORMAL";
+                liveModel.systemSeverity = "normal";
+            }
+        } else if (topic === "railway/status") {
+            const gateStr = data.gate === "OPEN" || data.gate === "CLOSED" ? data.gate : "UNKNOWN";
+            if (liveModel.gate.commandedState !== gateStr && gateStr !== "UNKNOWN") {
+                pushLiveEvent("INFO", "GATE", `GATE_${gateStr}`, `Gate commanded ${gateStr}`, gateStr === "OPEN" ? "180°" : "0°");
+            }
+            liveModel.gate = {
+                commandedState: gateStr,
+                servoAngleDeg: gateStr === "OPEN" ? 180 : (gateStr === "CLOSED" ? 0 : null)
+            };
+
+            if (["RED", "YELLOW", "GREEN"].includes(data.signal)) {
+                if (liveModel.signal !== data.signal) {
+                    pushLiveEvent("INFO", "SIGNAL", "SIGNAL_CHANGED", `Signal set to ${data.signal}`, data.signal);
+                }
+                liveModel.signal = data.signal;
+            }
+
+            if (typeof data.buzzer === "boolean") {
+                if (liveModel.buzzerActive !== data.buzzer) {
+                    pushLiveEvent("INFO", "BUZZER", data.buzzer ? "BUZZER_ON" : "BUZZER_OFF", data.buzzer ? "Warning buzzer activated" : "Warning buzzer deactivated", data.buzzer ? "ON" : "OFF");
+                }
+                liveModel.buzzerActive = data.buzzer;
+            }
+        }
+
+        renderAll();
+    }
+
+    function getActiveModel() {
+        if (state.dataMode === "live") {
+            return liveModel;
+        }
+        return window.DEMO_FIXTURES.getScenario(state.scenarioId);
+    }
+
+    function setDataMode(mode) {
+        state.dataMode = mode === "demo" ? "demo" : "live";
+        els.dataModeSelect.value = state.dataMode;
+        if (state.dataMode === "live") {
+            els.scenarioSelect.style.display = "none";
+            liveModel = createEmptyLiveModel();
+            window.RAILWAY_WS.connect(window.RAILWAY_CONFIG.websocket.url);
+        } else {
+            els.scenarioSelect.style.display = "inline-block";
+            window.RAILWAY_WS.disconnect();
+        }
+        renderAll();
+    }
+
     function renderAll() {
-        const scenario = window.DEMO_FIXTURES.getScenario(state.scenarioId);
-        const timestamps = window.DEMO_FIXTURES.getTimestamps(state.timeRange, state.windowOffset);
+        const scenario = getActiveModel();
+        const timestamps = state.dataMode === "live"
+            ? liveModel.timestamps
+            : window.DEMO_FIXTURES.getTimestamps(state.timeRange, state.windowOffset);
 
-        els.nextWindowBtn.disabled = state.windowOffset <= 0;
-        const offsetNote = state.windowOffset > 0 ? ` | Window -${state.windowOffset}` : "";
+        const isLive = state.dataMode === "live";
+        els.prevWindowBtn.disabled = isLive;
+        els.nextWindowBtn.disabled = isLive || state.windowOffset <= 0;
+        const offsetNote = (!isLive && state.windowOffset > 0) ? ` | Window -${state.windowOffset}` : "";
 
-        els.espStatusBadge.className = `status-badge ${scenario.espOnline ? "is-online" : "is-offline"}`;
-        els.espStatusText.textContent = scenario.espOnline ? "ESP32: Demo Online" : "ESP32: Demo Offline";
-        els.lastSyncText.textContent = `Last fixture sync: ${new Date().toLocaleTimeString()} (DEMO DATA${offsetNote})`;
+        // Mode & WebSocket badges
+        els.modeBadge.className = `status-badge ${isLive ? "is-online" : "is-demo"}`;
+        els.modeBadgeText.textContent = isLive ? "LIVE MODE" : "DEMO DATA";
+        els.chipModeVal.textContent = isLive ? "LIVE (WS :8765)" : "DEMO DATA (Cycle)";
+        els.chipModeVal.style.color = isLive ? "var(--status-normal)" : "var(--status-warning)";
+        els.popoverModeVal.textContent = isLive ? "LIVE (WebSocket)" : "DEMO DATA";
+        els.popoverModeVal.className = `kv-val ${isLive ? "c-normal" : "c-warning"}`;
+        els.popoverWsUrl.textContent = window.RAILWAY_CONFIG.websocket.url;
+        els.popoverWsState.textContent = isLive ? `${liveModel.wsState} (${liveModel.wsDetail})` : "Paused (Demo Mode)";
+
+        if (isLive) {
+            const wsCls = liveModel.wsState === "connected" ? "is-online" : (liveModel.wsState === "connecting" ? "is-demo" : "is-offline");
+            els.wsStatusBadge.className = `status-badge topbar-mqtt-badge ${wsCls}`;
+            els.wsStatusText.textContent = liveModel.wsState === "connected" ? "WS: Connected" : (liveModel.wsState === "connecting" ? "WS: Connecting..." : "WS: Disconnected");
+
+            const ageMs = liveModel.lastMsgTimeMs ? (Date.now() - liveModel.lastMsgTimeMs) : null;
+            const isStale = ageMs !== null && ageMs > window.RAILWAY_CONFIG.thresholds.staleTelemetryMs;
+            if (!liveModel.lastMsgTimeMs) {
+                els.espStatusBadge.className = "status-badge is-offline";
+                els.espStatusText.textContent = "Telemetry: Waiting";
+            } else if (isStale) {
+                els.espStatusBadge.className = "status-badge is-demo";
+                els.espStatusText.textContent = "Telemetry: Stale";
+            } else {
+                els.espStatusBadge.className = "status-badge is-online";
+                els.espStatusText.textContent = "Telemetry: Live";
+            }
+            els.lastSyncText.textContent = liveModel.lastMsgTimeMs
+                ? `Last live packet: ${new Date(liveModel.lastMsgTimeMs).toLocaleTimeString()}`
+                : `Waiting for WebSocket (${window.RAILWAY_CONFIG.websocket.url})`;
+            if (els.explorerModeBannerText) {
+                els.explorerModeBannerText.innerHTML = `<strong>LIVE MODE:</strong> Displaying telemetry received from <code>${window.RAILWAY_CONFIG.websocket.url}</code>. History builds while connected.`;
+            }
+        } else {
+            els.wsStatusBadge.className = "status-badge topbar-mqtt-badge";
+            els.wsStatusText.textContent = "WS: Paused (Demo)";
+            els.espStatusBadge.className = `status-badge ${scenario.espOnline ? "is-online" : "is-offline"}`;
+            els.espStatusText.textContent = scenario.espOnline ? "ESP32: Demo Online" : "ESP32: Demo Offline";
+            els.lastSyncText.textContent = `Last fixture sync: ${new Date().toLocaleTimeString()} (DEMO DATA${offsetNote})`;
+            if (els.explorerModeBannerText) {
+                els.explorerModeBannerText.innerHTML = `<strong>DEMO DATA:</strong> Charts below display deterministic scenario fixtures, not live hardware readings.`;
+            }
+        }
 
         renderOverview(scenario, timestamps);
         renderControlCenter(scenario);
@@ -508,7 +808,11 @@
         document.querySelectorAll(".section-toggle").forEach(btn => {
             const block = btn.closest(".section-block");
             const secId = block ? block.dataset.sectionId : null;
-            if (secId && localStorage.getItem(`rail_sec_${secId}`) === "collapsed") {
+            let savedState = null;
+            try {
+                savedState = secId ? localStorage.getItem(`rail_sec_${secId}`) : null;
+            } catch (_) {}
+            if (savedState === "collapsed") {
                 block.classList.add("is-collapsed");
                 btn.setAttribute("aria-expanded", "false");
             } else {
@@ -518,7 +822,9 @@
                 const collapsed = block.classList.toggle("is-collapsed");
                 btn.setAttribute("aria-expanded", String(!collapsed));
                 if (secId) {
-                    localStorage.setItem(`rail_sec_${secId}`, collapsed ? "collapsed" : "open");
+                    try {
+                        localStorage.setItem(`rail_sec_${secId}`, collapsed ? "collapsed" : "open");
+                    } catch (_) {}
                 }
             });
         });
@@ -549,6 +855,10 @@
         // Context Chips
         els.chipFirmwareBtn.addEventListener("click", () => setDrawerOpen(true));
         els.chipCycleScenarioBtn.addEventListener("click", () => {
+            if (state.dataMode === "live") {
+                setDataMode("demo");
+                return;
+            }
             const list = window.DEMO_FIXTURES.getScenarioList();
             const idx = list.findIndex(s => s.id === state.scenarioId);
             const next = list[(idx + 1) % list.length];
@@ -556,6 +866,21 @@
             els.scenarioSelect.value = next.id;
             renderAll();
         });
+
+        els.dataModeSelect.addEventListener("change", (e) => {
+            setDataMode(e.target.value);
+        });
+
+        if (els.wsReconnectBtn) {
+            els.wsReconnectBtn.addEventListener("click", () => {
+                if (state.dataMode !== "live") {
+                    setDataMode("live");
+                } else {
+                    window.RAILWAY_WS.disconnect();
+                    window.RAILWAY_WS.connect(window.RAILWAY_CONFIG.websocket.url);
+                }
+            });
+        }
 
         // Scenario, Time Window Stepping & Auto-Refresh
         els.scenarioSelect.addEventListener("change", (e) => {
@@ -643,7 +968,7 @@
         const copyOverviewBtn = document.getElementById("copy-overview-log-btn");
         if (copyOverviewBtn) {
             copyOverviewBtn.addEventListener("click", () => {
-                const scenario = window.DEMO_FIXTURES.getScenario(state.scenarioId);
+                const scenario = getActiveModel();
                 copyLogToClipboard(copyOverviewBtn, scenario.events.slice(0, 5));
             });
         }
@@ -651,7 +976,7 @@
         const copyFullBtn = document.getElementById("copy-full-log-btn");
         if (copyFullBtn) {
             copyFullBtn.addEventListener("click", () => {
-                const scenario = window.DEMO_FIXTURES.getScenario(state.scenarioId);
+                const scenario = getActiveModel();
                 copyLogToClipboard(copyFullBtn, getFilteredLogs(scenario));
             });
         }
@@ -739,14 +1064,28 @@
             .join("");
         els.scenarioSelect.value = state.scenarioId;
 
+        window.RAILWAY_WS.onStatus((wsState, detail) => {
+            liveModel.wsState = wsState;
+            liveModel.wsDetail = detail || wsState;
+            if (state.dataMode === "live") {
+                renderAll();
+            }
+        });
+        window.RAILWAY_WS.onMessage(handleWebSocketMessage);
+        window.RAILWAY_WS.onError((code, msg) => {
+            if (state.dataMode === "live") {
+                pushLiveEvent("WARNING", "TELEMETRY", code, msg, null, "ACTIVE");
+                renderAll();
+            }
+        });
+
         bindEvents();
         const initialHash = window.location.hash.replace("#", "");
         const validPages = ["overview", "control-center", "data-explorer", "logs"];
         if (validPages.includes(initialHash)) {
             setActivePage(initialHash);
-        } else {
-            renderAll();
         }
+        setDataMode(state.dataMode);
         resetRefreshTimer();
     }
 

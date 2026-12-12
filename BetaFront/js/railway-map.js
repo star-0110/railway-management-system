@@ -33,22 +33,32 @@ window.RAILWAY_MAP = (() => {
                 }
                 return { state: `${scenario.ultrasonic.distanceCm.toFixed(1)} cm`, color: "#33c481", detail: "Valid echo" };
             case "ir1":
+                if (scenario.ir1.detected === null) return { state: "UNKNOWN", color: "#7f8b99", detail: "No data yet" };
                 return scenario.ir1.detected
                     ? { state: "DETECTED (LOW)", color: "#f4b942", detail: `Changed ${scenario.ir1.lastChange}` }
                     : { state: "CLEAR (HIGH)", color: "#33c481", detail: `Changed ${scenario.ir1.lastChange}` };
             case "ir2":
+                if (scenario.ir2.detected === null) return { state: "UNKNOWN", color: "#7f8b99", detail: "No data yet" };
                 return scenario.ir2.detected
                     ? { state: "DETECTED (LOW)", color: "#38bdf8", detail: `Changed ${scenario.ir2.lastChange}` }
                     : { state: "CLEAR (HIGH)", color: "#33c481", detail: `Changed ${scenario.ir2.lastChange}` };
+            case "ir3":
+                if (!scenario.ir3 || scenario.ir3.detected === null) return { state: "UNKNOWN", color: "#7f8b99", detail: "No data yet" };
+                return scenario.ir3.detected
+                    ? { state: "DETECTED (LOW)", color: "#a855f7", detail: `Changed ${scenario.ir3.lastChange}` }
+                    : { state: "CLEAR (HIGH)", color: "#33c481", detail: `Changed ${scenario.ir3.lastChange}` };
             case "gate":
+                if (scenario.gate.commandedState === "UNKNOWN") return { state: "UNKNOWN", color: "#7f8b99", detail: "No status yet" };
                 return scenario.gate.commandedState === "CLOSED"
                     ? { state: "CLOSED (0° cmd)", color: "#f4b942", detail: "Commanded only" }
                     : { state: "OPEN (180° cmd)", color: "#33c481", detail: "Commanded only" };
             case "signal":
-                return scenario.signal === "RED"
-                    ? { state: "RED", color: "#ef5555", detail: "Red LED HIGH" }
-                    : { state: "GREEN", color: "#33c481", detail: "Green LED HIGH" };
+                if (scenario.signal === "RED") return { state: "RED", color: "#ef5555", detail: "Signal RED" };
+                if (scenario.signal === "YELLOW") return { state: "YELLOW", color: "#f4b942", detail: "Signal YELLOW" };
+                if (scenario.signal === "GREEN") return { state: "GREEN", color: "#33c481", detail: "Signal GREEN" };
+                return { state: "UNKNOWN", color: "#7f8b99", detail: "No status yet" };
             case "buzzer":
+                if (scenario.buzzerActive === null) return { state: "UNKNOWN", color: "#7f8b99", detail: "No status yet" };
                 return scenario.buzzerActive
                     ? { state: "ACTIVE (720 Hz)", color: "#f4b942", detail: "350ms ON / 100ms OFF" }
                     : { state: "INACTIVE", color: "#7b8fa6", detail: "Silent" };
@@ -138,9 +148,9 @@ window.RAILWAY_MAP = (() => {
             }));
         }
 
-        // Train marker ONLY at IR1 or IR2 when explicitly detected there (no fake continuous motion)
-        if (scenario.espOnline && (scenario.ir1.detected || scenario.ir2.detected)) {
-            const activeCompId = scenario.ir1.detected ? "ir1" : "ir2";
+        // Train marker ONLY at IR1, IR2, or IR3 when explicitly detected there (no fake continuous motion)
+        if (scenario.espOnline && (scenario.ir1.detected || scenario.ir2.detected || (scenario.ir3 && scenario.ir3.detected))) {
+            const activeCompId = scenario.ir1.detected ? "ir1" : (scenario.ir2.detected ? "ir2" : "ir3");
             const activeComp = window.RAILWAY_CONFIG.track.components.find(c => c.id === activeCompId);
             if (activeComp) {
                 const tp = polar(cx, cy, r, activeComp.angleDeg);
@@ -207,6 +217,7 @@ window.RAILWAY_MAP = (() => {
                 ultrasonic: "US",
                 ir1: "IR1",
                 ir2: "IR2",
+                ir3: "IR3",
                 gate: "GT",
                 signal: "SIG",
                 buzzer: "BZ",

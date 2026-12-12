@@ -47,8 +47,8 @@ const int resolution = 8;
 // =====================================================
 
 // Replace these values with your Wi-Fi network credentials.
-const char* ssid = "Infinix";
-const char* wifiPassword = "123456789";
+const char* ssid = "Mo7ameDSame7";
+const char* wifiPassword = "mody1111";
 
 // Stores the time of the last Wi-Fi connection attempt.
 unsigned long lastWiFiAttempt = 0;

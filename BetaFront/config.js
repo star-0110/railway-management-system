@@ -96,15 +96,6 @@ window.RAILWAY_CONFIG = {
                 angleDeg: 35,
                 radialOffset: 0.84,
                 note: "Track IR sensor 3 (0 = detected / LOW, 1 = clear / HIGH)."
-            },
-            {
-                id: "motor",
-                name: "Drive Motor",
-                type: "Uninstrumented",
-                gpio: "Not in firmware",
-                angleDeg: 110,
-                radialOffset: 1.0,
-                note: "No motor driver GPIO, encoder, or RPM feedback in railwaySystem.ino."
             }
         ]
     }

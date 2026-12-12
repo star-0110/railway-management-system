@@ -290,11 +290,11 @@
             ? "Buzzer: Unknown"
             : (scenario.buzzerActive ? "Buzzer: ACTIVE (720 Hz)" : "Buzzer: Inactive");
 
-        // Speed & Motor (Honest uninstrumented states)
+        // Speed (Honest unmeasured state)
         els.hwSpeedReadout.textContent = scenario.speed.label;
         els.hwSpeedReadout.className = "readout-main c-muted";
         els.hwSpeedReadout.style.fontSize = "15px";
-        els.hwMotorSub.textContent = `Motor: ${scenario.motor.state}`;
+        els.hwMotorSub.textContent = "Requires IR spacing";
 
         // Bottom 2 Charts
         window.RAILWAY_CHARTS.renderTimelineChart(els.chartTimeline, timestamps, {

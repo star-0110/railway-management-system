@@ -58,13 +58,11 @@ window.RAILWAY_MAP = (() => {
                 if (scenario.signal === "GREEN") return { state: "GREEN", color: "#33c481", detail: "Signal GREEN" };
                 return { state: "UNKNOWN", color: "#7f8b99", detail: "No status yet" };
             case "buzzer":
+            default:
                 if (scenario.buzzerActive === null) return { state: "UNKNOWN", color: "#7f8b99", detail: "No status yet" };
                 return scenario.buzzerActive
                     ? { state: "ACTIVE (720 Hz)", color: "#f4b942", detail: "350ms ON / 100ms OFF" }
                     : { state: "INACTIVE", color: "#7b8fa6", detail: "Silent" };
-            case "motor":
-            default:
-                return { state: "NOT INSTRUMENTED", color: "#7b8fa6", detail: "No telemetry in firmware" };
         }
     }
 
@@ -220,8 +218,7 @@ window.RAILWAY_MAP = (() => {
                 ir3: "IR3",
                 gate: "GT",
                 signal: "SIG",
-                buzzer: "BZ",
-                motor: "M"
+                buzzer: "BZ"
             };
             g.appendChild(el("text", {
                 x: pos.x.toFixed(1), y: (pos.y + 3.5).toFixed(1),

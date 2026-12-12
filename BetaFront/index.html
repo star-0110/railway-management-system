@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>STARFIRE RAILWAY SYSTEMS — Monitoring Dashboard</title>
     <link rel="icon" type="image/png" href="assets/images/starfire-mark.png">
-    <link rel="stylesheet" href="css/style.css?v=8">
+    <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
     <!-- Subtle ambient wave mesh matching reference -->
@@ -101,12 +101,14 @@
 
         <div>
             <div class="drawer-section-title">Firmware Thresholds</div>
-            <div class="kv-list" style="grid-template-columns:130px 1fr;">
-                <div class="kv-key">Arrival Arming</div><div class="kv-val">&lt; 25 cm</div>
-                <div class="kv-key">echo pulseIn</div><div class="kv-val">25,000 us</div>
-                <div class="kv-key">LCD / Loop</div><div class="kv-val">150 ms</div>
-                <div class="kv-key">Track Size</div><div class="kv-val">Unconfirmed</div>
-            </div>
+            <table class="gpio-table">
+                <tbody>
+                    <tr><td>Arrival Arming</td><td>&lt; 25 cm</td></tr>
+                    <tr><td>echo pulseIn</td><td>25,000 us</td></tr>
+                    <tr><td>LCD / Loop</td><td>150 ms</td></tr>
+                    <tr><td>Track Size</td><td>Unconfirmed</td></tr>
+                </tbody>
+            </table>
         </div>
     </aside>
 
@@ -360,15 +362,15 @@
                             </div>
                         </button>
 
-                        <button type="button" class="panel status-card status-card-btn" data-inspect-comp="motor" title="Inspect Motor status on track schematic">
+                        <div class="panel status-card">
                             <div class="tile-head">
-                                <div class="tile-head-left"><span>Speed &amp; Motor</span></div>
+                                <div class="tile-head-left"><span>Train Speed</span></div>
                             </div>
                             <div class="readout-center">
                                 <div id="hw-speed-readout" class="readout-main c-muted">Not measured</div>
-                                <div id="hw-motor-sub" class="readout-sub">Motor: Not instrumented</div>
+                                <div id="hw-motor-sub" class="readout-sub">Requires IR spacing</div>
                             </div>
-                        </button>
+                        </div>
                     </div>
                     </div>
                 </div>
@@ -541,8 +543,7 @@
                     <span>Uninstrumented / Pending Channels</span>
                 </div>
                 <p style="color:var(--text-secondary);font-size:12px;">
-                    <strong>Train Speed:</strong> <code>Not measured</code> — requires confirmed IR1-to-IR2 physical spacing and debounced edge timestamps.<br>
-                    <strong>Motor Telemetry:</strong> <code>Not instrumented</code> — no motor driver GPIO or encoder feedback exists in <code>railwaySystem.ino</code>.
+                    <strong>Train Speed:</strong> <code>Not measured</code> — requires confirmed IR1-to-IR2 physical spacing and debounced edge timestamps.
                 </p>
             </div>
         </section>
@@ -603,11 +604,11 @@
         </section>
     </main>
 
-    <script src="config.js?v=6"></script>
-    <script src="js/demo-fixtures.js?v=6"></script>
-    <script src="js/charts.js?v=6"></script>
-    <script src="js/railway-map.js?v=6"></script>
-    <script src="js/ws-client.js?v=6"></script>
-    <script src="js/app.js?v=6"></script>
+    <script src="config.js?v=9"></script>
+    <script src="js/demo-fixtures.js?v=9"></script>
+    <script src="js/charts.js?v=9"></script>
+    <script src="js/railway-map.js?v=9"></script>
+    <script src="js/ws-client.js?v=9"></script>
+    <script src="js/app.js?v=9"></script>
 </body>
 </html>

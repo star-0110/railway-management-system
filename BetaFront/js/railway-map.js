@@ -28,6 +28,9 @@ window.RAILWAY_MAP = (() => {
         switch (compId) {
             case "ultrasonic":
                 if (scenario.ultrasonic.timeout) return { state: "TIMEOUT", color: "#f4b942", detail: "pulseIn() = 0 (Invalid)" };
+                if (!scenario.ultrasonic.valid || typeof scenario.ultrasonic.distanceCm !== "number") {
+                    return { state: "UNKNOWN", color: "#7f8b99", detail: "No valid reading yet" };
+                }
                 if (scenario.ultrasonic.distanceCm < window.RAILWAY_CONFIG.thresholds.ultrasonicArrivalCm) {
                     return { state: `${scenario.ultrasonic.distanceCm.toFixed(1)} cm (ARMED)`, color: "#f4b942", detail: "Below 25 cm threshold" };
                 }

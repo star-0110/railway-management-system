@@ -135,6 +135,24 @@ Fields:
 - signal: "RED", "YELLOW", or "GREEN"
 - buzzer: boolean (true or false)
 
+D) SENSOR HEALTH
+Topic:
+    railway/health
+
+Example payload:
+{
+  "system_id": "miniature-loop-01",
+  "online": true,
+  "ultrasonic": {"level": "OK", "reason": "NONE"},
+  "ir1": {"level": "OK", "reason": "NONE"},
+  "ir2": {"level": "FAULT", "reason": "WIRE_DISCONNECTED"},
+  "ir3": {"level": "SUSPECT", "reason": "STUCK_DETECTING"}
+}
+
+Health levels are OK, SUSPECT, and FAULT. The dashboard routes this topic
+separately from raw sensor readings and summarizes the worst reported level.
+The ESP32 Last Will may contain only `system_id` and `online: false`.
+
 5. FRONTEND IMPLEMENTATION CHECKLIST
 ------------------------------------
 - Find where the dashboard currently gets its demo data.
@@ -145,6 +163,7 @@ Fields:
     railway/sensors -> sensor readings and sensor indicators
     railway/events  -> event/history display
     railway/status  -> gate, signal, and buzzer status
+    railway/health  -> ultrasonic and IR sensor health summary
 - Use message.data for the payload.
 - Include ir1, ir2, AND ir3 wherever the sensor state is displayed or processed.
 - Replace or disable demo data when live mode is selected; avoid mixing demo
@@ -190,6 +209,11 @@ socket.onmessage = (event) => {
                 // Update gate, signal, and buzzer indicators.
                 break;
 
+            case "railway/health":
+                console.log("Sensor health:", message.data);
+                // Update health for ultrasonic, IR1, IR2, and IR3.
+                break;
+
             default:
                 console.warn("Unknown topic:", message.topic);
         }
@@ -216,6 +240,7 @@ frontend architecture instead of opening duplicate connections.
     railway/sensors
     railway/events
     railway/status
+    railway/health
 - It validates incoming MQTT payloads.
 - Valid messages are logged to:
     BackEnd/logs/railway-logs.txt
@@ -250,6 +275,7 @@ frontend architecture instead of opening duplicate connections.
    - one railway/sensors message
    - one railway/events message
    - one railway/status message
+   - one railway/health message
 
 6. Confirm that ir1, ir2, and ir3 are all handled.
 

@@ -1,5 +1,6 @@
 import asyncio
 import getpass
+import os
 
 from mqtt_client import start_mqtt
 from websocket_server import start_websocket_server
@@ -10,7 +11,7 @@ async def main():
     print("Railway Monitoring System Backend")
     print("---------------------------------")
 
-    password = "guesswhofailedatexam"
+    password = os.environ.get("RAILWAY_MQTT_PASSWORD") or getpass.getpass("MQTT password: ")
 
     websocket_task = asyncio.create_task(
         start_websocket_server()

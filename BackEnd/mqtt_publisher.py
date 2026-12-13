@@ -3,6 +3,7 @@ import ssl
 import getpass
 import json
 import threading
+import os
 
 
 BROKER = "m181d032.aka.eu-central-1.emqxsl.com"
@@ -13,11 +14,12 @@ USERNAME = "elskart7"
 TOPICS = {
     "sensors": "railway/sensors",
     "events": "railway/events",
-    "status": "railway/status"
+    "status": "railway/status",
+    "health": "railway/health"
 }
 
 
-password = "guesswhofailedatexam"
+password = os.environ.get("RAILWAY_MQTT_PASSWORD") or getpass.getpass("MQTT password: ")
 
 client = mqtt.Client(
     callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
@@ -76,6 +78,17 @@ messages = [
             "gate": "CLOSED",
             "signal": "RED",
             "buzzer": True
+        }
+    ),
+    (
+        TOPICS["health"],
+        {
+            "system_id": "miniature-loop-01",
+            "online": True,
+            "ultrasonic": {"level": "OK", "reason": "NONE"},
+            "ir1": {"level": "OK", "reason": "NONE"},
+            "ir2": {"level": "OK", "reason": "NONE"},
+            "ir3": {"level": "OK", "reason": "NONE"}
         }
     )
 ]

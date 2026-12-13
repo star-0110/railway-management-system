@@ -39,6 +39,14 @@
             ir1: { raw: null, detected: null, lastChange: "--" },
             ir2: { raw: null, detected: null, lastChange: "--" },
             ir3: { raw: null, detected: null, lastChange: "--" },
+            health: {
+                online: null,
+                ultrasonic: null,
+                ir1: null,
+                ir2: null,
+                ir3: null,
+                lastUpdateMs: null
+            },
             gate: { commandedState: "UNKNOWN", servoAngleDeg: null },
             signal: "UNKNOWN",
             buzzerActive: null,
@@ -117,6 +125,8 @@
         els.hwBuzzerSub = document.getElementById("hw-buzzer-sub");
         els.hwSpeedReadout = document.getElementById("hw-speed-readout");
         els.hwMotorSub = document.getElementById("hw-motor-sub");
+        els.hwHealthReadout = document.getElementById("hw-health-readout");
+        els.hwHealthSub = document.getElementById("hw-health-sub");
 
         // Overview Charts & Legends
         els.chartTimeline = document.getElementById("chart-timeline");
@@ -295,6 +305,34 @@
         els.hwSpeedReadout.className = "readout-main c-muted";
         els.hwSpeedReadout.style.fontSize = "15px";
         els.hwMotorSub.textContent = "Requires IR spacing";
+
+        const health = scenario.health;
+        if (!health || health.lastUpdateMs == null) {
+            els.hwHealthReadout.textContent = "WAITING";
+            els.hwHealthReadout.className = "readout-main tabular c-muted";
+            els.hwHealthSub.textContent = "Health topic: Pending";
+        } else if (health.online === false) {
+            els.hwHealthReadout.textContent = "OFFLINE";
+            els.hwHealthReadout.className = "readout-main tabular c-critical";
+            els.hwHealthSub.textContent = "ESP32 heartbeat lost";
+        } else {
+            const sensorHealth = [health.ultrasonic, health.ir1, health.ir2, health.ir3];
+            if (sensorHealth.some(item => item && item.level === "FAULT")) {
+                els.hwHealthReadout.textContent = "FAULT";
+                els.hwHealthReadout.className = "readout-main tabular c-critical";
+            } else if (sensorHealth.some(item => item && item.level === "SUSPECT")) {
+                els.hwHealthReadout.textContent = "SUSPECT";
+                els.hwHealthReadout.className = "readout-main tabular c-warning";
+            } else {
+                els.hwHealthReadout.textContent = "ALL OK";
+                els.hwHealthReadout.className = "readout-main tabular c-normal";
+            }
+            const faultDetails = sensorHealth
+                .filter(item => item && item.level !== "OK")
+                .map(item => `${item.name}: ${item.level}`)
+                .join(" / ");
+            els.hwHealthSub.textContent = faultDetails || "US + IR1/IR2/IR3 OK";
+        }
 
         // Bottom 2 Charts
         window.RAILWAY_CHARTS.renderTimelineChart(els.chartTimeline, timestamps, {
@@ -699,6 +737,40 @@
                 }
                 liveModel.buzzerActive = data.buzzer;
             }
+        } else if (topic === "railway/health") {
+            if (typeof data.online === "boolean") {
+                liveModel.health.online = data.online;
+                liveModel.espOnline = data.online;
+                if (!data.online) {
+                    liveModel.systemState = "OFFLINE";
+                    liveModel.systemSeverity = "critical";
+                    pushLiveEvent("CRITICAL", "ESP32", "ESP32_OFFLINE", "ESP32 health heartbeat reports offline", "OFFLINE", "ACTIVE");
+                }
+            }
+
+            for (const sensorName of ["ultrasonic", "ir1", "ir2", "ir3"]) {
+                const sensorHealth = data[sensorName];
+                if (!sensorHealth || !["OK", "SUSPECT", "FAULT"].includes(sensorHealth.level)) continue;
+                const previous = liveModel.health[sensorName];
+                const next = {
+                    name: sensorName === "ultrasonic" ? "US" : sensorName.toUpperCase(),
+                    level: sensorHealth.level,
+                    reason: String(sensorHealth.reason || "NONE")
+                };
+                liveModel.health[sensorName] = next;
+                if (!previous || previous.level !== next.level || previous.reason !== next.reason) {
+                    const severity = next.level === "FAULT" ? "CRITICAL" : (next.level === "SUSPECT" ? "WARNING" : "INFO");
+                    pushLiveEvent(
+                        severity,
+                        next.name === "US" ? "ULTRASONIC" : next.name,
+                        `HEALTH_${next.level}`,
+                        `Sensor health: ${next.level} (${next.reason})`,
+                        next.reason,
+                        next.level === "OK" ? "RESOLVED" : "ACTIVE"
+                    );
+                }
+            }
+            liveModel.health.lastUpdateMs = nowMs;
         }
 
         renderAll();

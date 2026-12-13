@@ -1,12 +1,13 @@
 import paho.mqtt.client as mqtt
 import ssl
 import getpass
+import os
 
 BROKER = "m181d032.aka.eu-central-1.emqxsl.com"
 PORT = 8883
 
 USERNAME = "elskart7"
-PASSWORD = "guesswhofailedatexam"
+PASSWORD = os.environ.get("RAILWAY_MQTT_PASSWORD") or getpass.getpass("MQTT password: ")
 
 TOPIC = "railway/sensors"
 

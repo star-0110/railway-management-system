@@ -86,6 +86,30 @@ def validate_message(topic, data):
         if type(data.get("buzzer")) is not bool:
             return False, "Invalid buzzer status"
 
+    # Sensor health validation
+    elif topic == "railway/health":
+
+        if type(data.get("online")) is not bool:
+            return False, "Invalid online status"
+
+        if data["online"] is False:
+            return True, "Valid offline message"
+
+        for sensor in ["ultrasonic", "ir1", "ir2", "ir3"]:
+            health = data.get(sensor)
+            if not isinstance(health, dict):
+                return False, f"Missing health field: {sensor}"
+            if health.get("level") not in ["OK", "SUSPECT", "FAULT"]:
+                return False, f"Invalid health level for {sensor}"
+            if health.get("reason") not in [
+                "NONE",
+                "NO_ECHO",
+                "MISSED_TRAIN",
+                "WIRE_DISCONNECTED",
+                "STUCK_DETECTING"
+            ]:
+                return False, f"Invalid health reason for {sensor}"
+
     else:
         return False, f"Unknown topic: {topic}"
 

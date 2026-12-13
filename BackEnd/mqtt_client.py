@@ -12,7 +12,8 @@ USERNAME = "elskart7"
 TOPICS = [
     "railway/sensors",
     "railway/events",
-    "railway/status"
+    "railway/status",
+    "railway/health"
 ]
 
 

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>STARFIRE RAILWAY SYSTEMS — Monitoring Dashboard</title>
     <link rel="icon" type="image/png" href="assets/images/starfire-mark.png">
-    <link rel="stylesheet" href="css/style.css?v=9">
+    <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
     <!-- Subtle ambient wave mesh matching reference -->
@@ -371,6 +371,16 @@
                                 <div id="hw-motor-sub" class="readout-sub">Requires IR spacing</div>
                             </div>
                         </div>
+
+                        <div class="panel status-card">
+                            <div class="tile-head">
+                                <div class="tile-head-left"><span>Sensor Health</span></div>
+                            </div>
+                            <div class="readout-center">
+                                <div id="hw-health-readout" class="readout-main tabular c-muted">WAITING</div>
+                                <div id="hw-health-sub" class="readout-sub">Health topic: Pending</div>
+                            </div>
+                        </div>
                     </div>
                     </div>
                 </div>
@@ -607,8 +617,8 @@
     <script src="config.js?v=9"></script>
     <script src="js/demo-fixtures.js?v=9"></script>
     <script src="js/charts.js?v=9"></script>
-    <script src="js/railway-map.js?v=9"></script>
+    <script src="js/railway-map.js?v=10"></script>
     <script src="js/ws-client.js?v=9"></script>
-    <script src="js/app.js?v=9"></script>
+    <script src="js/app.js?v=10"></script>
 </body>
 </html>
